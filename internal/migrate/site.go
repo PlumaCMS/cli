@@ -1,0 +1,698 @@
+package migrate
+
+import (
+	"bytes"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"html"
+	"io/fs"
+	"net/url"
+	"os"
+	"path"
+	"path/filepath"
+	"regexp"
+	"slices"
+	"strings"
+
+	tokens "golang.org/x/net/html"
+
+	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
+)
+
+// SiteOptions describes the site a migration creates. Empty values are worked
+// out from the old site where that is possible without reading its configuration.
+type SiteOptions struct {
+	Name, Description, URL, Language, Timezone string
+}
+
+// Site builds a new LW CMS site in output from the PHP site in from. The old site
+// is only read. No PHP is executed, config.php is never opened, and PHP found in
+// pages is removed, not copied, because it may hold secrets. Output must be
+// missing or empty, and stays that way if the migration fails.
+func Site(from, output string, o SiteOptions) (*Report, error) {
+	source, err := resolved(from)
+	if err != nil {
+		return nil, err
+	}
+	target, err := filepath.Abs(output)
+	if err != nil {
+		return nil, err
+	}
+	parent, err := resolved(filepath.Dir(target))
+	if err != nil {
+		return nil, fmt.Errorf("the directory above the output must exist: %w", err)
+	}
+	target = filepath.Join(parent, filepath.Base(target))
+	if within(source, target) || within(target, source) {
+		return nil, errors.New("the output must be separate from the old site")
+	}
+	if entries, err := os.ReadDir(target); err == nil && len(entries) > 0 {
+		return nil, fmt.Errorf("%s is not empty", output)
+	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	old, err := os.OpenRoot(source)
+	if err != nil {
+		return nil, err
+	}
+	defer old.Close()
+	if info, err := old.Stat("public"); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("%s has no public directory", from)
+	}
+
+	work, err := os.MkdirTemp(parent, ".lw-migrate-*")
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(work)
+	m := &siteMigration{old: old, work: work, report: &Report{}, pages: map[string]*page{}}
+	if err := m.run(filepath.Base(source), o); err != nil {
+		return nil, err
+	}
+	if err := os.Chmod(work, 0o755); err != nil {
+		return nil, err
+	}
+	if err := os.Remove(target); err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return nil, err
+	}
+	if err := os.Rename(work, target); err != nil {
+		return nil, err
+	}
+	err = filepath.WalkDir(target, func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() {
+			rel, _ := filepath.Rel(target, p)
+			m.report.Written = append(m.report.Written, filepath.ToSlash(rel))
+		}
+		return err
+	})
+	return m.report, err
+}
+
+func resolved(p string) (string, error) {
+	abs, err := filepath.Abs(p)
+	if err != nil {
+		return "", err
+	}
+	return filepath.EvalSymlinks(abs)
+}
+
+func within(dir, p string) bool {
+	rel, err := filepath.Rel(dir, p)
+	return err == nil && filepath.IsLocal(rel)
+}
+
+type page struct {
+	Title    string   `json:"title"`
+	Source   string   `json:"source"`
+	Hero     string   `json:"hero,omitempty"`
+	Subtitle string   `json:"subtitle,omitempty"`
+	Desc     string   `json:"description,omitempty"`
+	Styles   []string `json:"styles,omitempty"`
+	Scripts  []string `json:"scripts,omitempty"`
+}
+
+type siteMigration struct {
+	old    *os.Root
+	work   string
+	report *Report
+	pages  map[string]*page // by URL
+	order  []string
+
+	styles, scripts []string // used by every page
+}
+
+func (m *siteMigration) save(rel string, data []byte) error {
+	full := filepath.Join(m.work, filepath.FromSlash(rel))
+	if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+		return err
+	}
+	return os.WriteFile(full, data, 0o644)
+}
+
+func (m *siteMigration) run(folder string, o SiteOptions) error {
+	if o.Name == "" {
+		o.Name = folder
+		m.report.note("the site name is the folder name %q; set name in site.json", folder)
+	}
+	if o.URL == "" {
+		o.URL = m.publicURL()
+	}
+	if o.URL == "" {
+		m.report.note("no public URL was found; set url in site.json")
+	}
+	hasBlog := false
+	if _, err := m.old.Stat("public/blog/articles/index.json"); err == nil {
+		hasBlog = true
+	}
+	if err := m.findPages(o.Name); err != nil {
+		return err
+	}
+	if o.Description == "" {
+		if home := m.pages["/"]; home != nil {
+			o.Description = home.Desc
+		}
+	}
+	if o.Description == "" {
+		o.Description = "Describe this site."
+		m.report.note("no description was found; set description in site.json")
+	}
+
+	empty := filepath.Join(m.work, "new")
+	if _, err := scaffold.Site(empty, scaffold.SiteOptions{Name: o.Name, Description: o.Description,
+		URL: o.URL, Language: o.Language, Timezone: o.Timezone}); err != nil {
+		return err
+	}
+	// Keep the scaffold's theme and settings; its sample content is not wanted.
+	err := fs.WalkDir(os.DirFS(empty), ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || strings.HasPrefix(p, "content/") {
+			return err
+		}
+		data, err := os.ReadFile(filepath.Join(empty, filepath.FromSlash(p)))
+		if err != nil {
+			return err
+		}
+		return m.save(p, data)
+	})
+	if err := errors.Join(err, os.RemoveAll(empty)); err != nil {
+		return err
+	}
+	if err := m.copyAssets(); err != nil {
+		return err
+	}
+
+	raw, err := os.ReadFile(filepath.Join(m.work, "site.json"))
+	if err != nil {
+		return err
+	}
+	config, err := jsonfile.Parse(raw)
+	if err != nil {
+		return err
+	}
+	if hasBlog {
+		collections, err := config.Child("collections")
+		if err != nil {
+			return err
+		}
+		blog, err := collections.Child("blog")
+		if err != nil {
+			return err
+		}
+		if err := errors.Join(blog.Put("redirectQuery", "article"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
+			return err
+		}
+	} else {
+		config.Delete("collections")
+		config.Delete("taxonomies")
+	}
+
+	var styles []string
+	if err := json.Unmarshal(config.Values["styles"], &styles); err != nil {
+		return err
+	}
+	// The old styles come after the base theme and before the owner's custom.css. They
+	// carry the site's look, so the base theme is cut down to layout without colors.
+	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
+		if err := m.save("public/assets/theme/theme.css", []byte(structure)); err != nil {
+			return err
+		}
+	}
+	styles = slices.Insert(styles, len(styles)-1, m.styles...)
+	if err := config.Put("styles", styles); err != nil {
+		return err
+	}
+	pages := jsonfile.New()
+	for _, u := range m.order {
+		p := m.pages[u]
+		if p.Desc == o.Description {
+			p.Desc = ""
+		}
+		p.Scripts = append(slices.Clone(m.scripts), p.Scripts...)
+		if err := pages.Put(u, p); err != nil {
+			return err
+		}
+	}
+	if err := config.Put("pages", pages); err != nil {
+		return err
+	}
+	if err := config.Put("navigation", m.navigation(hasBlog)); err != nil {
+		return err
+	}
+	footer, err := m.footer()
+	if err != nil {
+		return err
+	}
+	if footer {
+		widgets := map[string]any{"footer": []map[string]string{{"type": "html", "source": "content/widgets/footer.html"}}}
+		if err := config.Put("widgets", widgets); err != nil {
+			return err
+		}
+	}
+	data, err := config.Format(raw)
+	if err != nil {
+		return err
+	}
+	if err := m.save("site.json", data); err != nil {
+		return err
+	}
+	if hasBlog {
+		report, err := Blog(filepath.Join(m.old.Name(), "public", "blog"), m.work, "blog", false)
+		if err != nil {
+			return fmt.Errorf("blog: %w", err)
+		}
+		m.report.Notes = append(m.report.Notes, report.Notes...)
+	}
+	return nil
+}
+
+var location = regexp.MustCompile(`<loc>\s*(https?://[^/<\s]+)`)
+
+// publicURL takes the origin from the old sitemap.
+func (m *siteMigration) publicURL() string {
+	data, err := m.old.ReadFile("public/sitemap.xml")
+	if err != nil {
+		return ""
+	}
+	if found := location.FindSubmatch(data); found != nil {
+		return string(found[1]) + "/"
+	}
+	return ""
+}
+
+var (
+	literal      = regexp.MustCompile(`\$(page_title|page_subtitle|page_description|meta_description)\s*=\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\$]|\\.)*)")\s*;`)
+	include      = regexp.MustCompile(`(?:include|require)(?:_once)?\b[^;]*?['"]/?partials/([A-Za-z0-9_/-]+)\.php['"]\s*\)?\s*;`)
+	mainElement  = regexp.MustCompile(`(?is)<main\b[^>]*>(.*)</main>`)
+	pageEnd      = regexp.MustCompile(`(?i)</(body|html)\s*>`)
+	styleElement = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>\n?`)
+	scriptTag    = regexp.MustCompile(`(?is)<script\b([^>]*)>.*?</script>\n?`)
+	sourceAttr   = regexp.MustCompile(`(?i)\bsrc\s*=\s*["']([^"']+)["']`)
+	stylesheet   = regexp.MustCompile(`(?is)<link\b[^>]*\brel\s*=\s*["']stylesheet["'][^>]*>`)
+	hrefAttr     = regexp.MustCompile(`(?i)\bhref\s*=\s*["']([^"']+)["']`)
+	anchor       = regexp.MustCompile(`(?is)<a\b[^>]*\bhref\s*=\s*["']([^"']*)["'][^>]*>(.*?)</a>`)
+	anyTag       = regexp.MustCompile(`(?s)<[^>]*>`)
+	commentOnly  = regexp.MustCompile(`(?s)<!--.*?-->`)
+)
+
+// structure lays out the standard classes that older styles know nothing about. It
+// sets no colors or type. It loads first, so an older rule for the same class wins,
+// while its class selectors still hold against an older element reset.
+const structure = `/* Layout only: this site's look comes from its earlier stylesheets. */
+.container { width: min(100% - 2 * var(--space), 68rem); margin-inline: auto; }
+.skip-link { position: absolute; left: -999rem; }
+.skip-link:focus { left: var(--space); top: var(--space); }
+.site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
+.site-brand { text-decoration: none; }
+.site-nav ul, .pagination ul { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
+[aria-current="page"] { font-weight: 700; }
+.article, .banner, .collection-item { padding-block: var(--space); }
+.with-sidebar { display: grid; gap: var(--space); }
+.pager { display: flex; justify-content: space-between; gap: var(--space); }
+@media (min-width: 48rem) {
+.with-sidebar { grid-template-columns: 14rem minmax(0, 1fr); }
+.with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
+}
+`
+
+// layoutPartials are replaced by the engine's own layout.
+var layoutPartials = []string{"header", "nav", "meta", "head", "footer", "banner", "blog-header"}
+
+// expand resolves URL constants, inlines content partials and removes all other PHP.
+// It reports how many blocks of working PHP were removed.
+func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
+	src = urlEcho.ReplaceAll(src, []byte("${1}/"))
+	removed := 0
+	out := phpBlock.ReplaceAllFunc(src, func(block []byte) []byte {
+		inner := comments.ReplaceAll(phpBlock.FindSubmatch(block)[1], nil)
+		if found := include.FindAllSubmatch(inner, -1); found != nil && depth < 4 {
+			var b bytes.Buffer
+			for _, f := range found {
+				name := string(f[1])
+				if slices.Contains(layoutPartials, path.Base(name)) {
+					continue
+				}
+				data, err := m.old.ReadFile("partials/" + name + ".php")
+				if err != nil {
+					removed++
+					continue
+				}
+				part, n := m.expand(data, depth+1)
+				removed += n
+				b.Write(part)
+			}
+			return b.Bytes()
+		}
+		if len(bytes.TrimSpace(inner)) == 0 {
+			return nil
+		}
+		removed++
+		return []byte("<!-- PHP removed by lw migrate -->\n")
+	})
+	return out, removed
+}
+
+func (m *siteMigration) findPages(siteName string) error {
+	return fs.WalkDir(m.old.FS(), "public", func(p string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			if p == "public/blog" || p == "public/assets" || strings.HasPrefix(d.Name(), ".") {
+				return fs.SkipDir
+			}
+			return nil
+		}
+		if path.Ext(p) != ".php" {
+			return nil
+		}
+		rel := strings.TrimPrefix(p, "public/")
+		slug := strings.TrimSuffix(rel, ".php")
+		url := "/" + slug
+		if path.Base(slug) == "index" {
+			slug = strings.TrimSuffix(strings.TrimSuffix(slug, "index"), "/")
+			url = "/" + slug + "/"
+			if slug == "" {
+				slug, url = "home", "/"
+			}
+		} else {
+			m.report.note("%s: the page is now at %s; add a redirect from /%s", p, url, rel)
+		}
+		return m.page(p, url, slug, siteName)
+	})
+}
+
+func (m *siteMigration) page(file, address, slug, siteName string) error {
+	src, err := m.old.ReadFile(file)
+	if err != nil {
+		return err
+	}
+	vars := map[string]string{}
+	for _, f := range literal.FindAllSubmatch(src, -1) {
+		if _, seen := vars[string(f[1])]; !seen {
+			v := strings.NewReplacer(`\'`, `'`, `\"`, `"`, `\\`, `\`).Replace(string(f[2]) + string(f[3]))
+			vars[string(f[1])] = html.UnescapeString(v)
+		}
+	}
+	full, removed := m.expand(src, 0)
+	body, before := full, []byte(nil)
+	if at := mainElement.FindSubmatchIndex(full); at != nil {
+		before, body = full[:at[0]], full[at[2]:at[3]]
+		// Calls to action and the like are often included after </main>.
+		if after := bytes.TrimSpace(pageEnd.ReplaceAll(full[at[1]:], nil)); len(after) > 0 {
+			body = slices.Concat(body, []byte("\n"), after, []byte("\n"))
+		}
+	}
+	if len(bytes.TrimSpace(commentOnly.ReplaceAll(body, nil))) == 0 {
+		m.report.note("%s: no HTML content; not migrated", file)
+		return nil
+	}
+	p := &page{Title: vars["page_title"], Source: "content/pages/" + slug + ".html",
+		Subtitle: vars["page_subtitle"], Desc: vars["meta_description"]}
+	if p.Desc == "" {
+		p.Desc = vars["page_description"]
+	}
+	if p.Title == "" {
+		p.Title = strings.ToUpper(path.Base(slug)[:1]) + strings.ReplaceAll(path.Base(slug)[1:], "-", " ")
+		m.report.note("%s: no title found; using %q", address, p.Title)
+	}
+	if removed > 0 {
+		m.report.note("%s: %d block(s) of PHP were removed; search the new files for \"PHP removed\"", address, removed)
+	}
+
+	// Inline styles move to a stylesheet of the page's own; inline scripts cannot move.
+	var css bytes.Buffer
+	for _, s := range styleElement.FindAllSubmatch(full, -1) {
+		css.Write(bytes.TrimSpace(s[1]))
+		css.WriteString("\n")
+	}
+	if css.Len() > 0 {
+		to := "/assets/pages/" + slug + ".css"
+		if err := m.save("public"+to, css.Bytes()); err != nil {
+			return err
+		}
+		p.Styles = []string{to}
+	}
+	for _, s := range scriptTag.FindAllSubmatch(body, -1) {
+		if sourceAttr.Match(s[1]) || !bytes.Contains(s[1], []byte("json")) {
+			m.report.note("%s: a script in the page was removed", address)
+		}
+	}
+
+	// Whatever came before <main> with a heading of its own is the page's hero.
+	before = clean(before)
+	if i := bytes.Index(before, []byte("<body")); i >= 0 {
+		before = nil
+	}
+	if bytes.Contains(commentOnly.ReplaceAll(before, nil), []byte("<h1")) {
+		p.Hero = "content/heroes/" + slug + ".html"
+		if err := m.save(p.Hero, before); err != nil {
+			return err
+		}
+	}
+	body = clean(body)
+	if bytes.Contains(commentOnly.ReplaceAll(body, nil), []byte("<h1")) {
+		m.report.note("%s: the body has an h1; the page already gets one, so remove it or move it into a hero", address)
+	}
+	if err := m.save(p.Source, wrapLoose(body)); err != nil {
+		return err
+	}
+	if siteName != "" {
+		for _, sep := range []string{" - ", " — ", " | "} {
+			p.Title = strings.TrimPrefix(strings.TrimSuffix(p.Title, sep+siteName), siteName+sep)
+		}
+	}
+	for other, q := range m.pages {
+		if q.Title == p.Title {
+			m.report.note("%s and %s have the same title %q", other, address, p.Title)
+			break
+		}
+	}
+	m.pages[address] = p
+	m.order = append(m.order, address)
+	if address == "/" {
+		m.order = append([]string{"/"}, m.order[:len(m.order)-1]...)
+	}
+	return nil
+}
+
+func clean(b []byte) []byte {
+	b = styleElement.ReplaceAll(b, nil)
+	b = scriptTag.ReplaceAll(b, nil)
+	return append(bytes.TrimSpace(b), '\n')
+}
+
+var void = []string{"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+// wrapLoose puts content that sits between top-level sections into sections of its
+// own, because a body must not mix the two. A body without sections is left alone.
+func wrapLoose(src []byte) []byte {
+	type span struct {
+		start, end int
+		section    bool
+	}
+	var spans []span
+	z := tokens.NewTokenizer(bytes.NewReader(src))
+	at, depth, sections := 0, 0, 0
+	for {
+		tt := z.Next()
+		if tt == tokens.ErrorToken {
+			break
+		}
+		start := at
+		at += len(z.Raw())
+		name, _ := z.TagName()
+		tag := string(name)
+		switch {
+		case depth > 0:
+			spans[len(spans)-1].end = at
+		case tt == tokens.StartTagToken || tt == tokens.SelfClosingTagToken:
+			spans = append(spans, span{start, at, tag == "section"})
+			if tag == "section" {
+				sections++
+			}
+		case tt == tokens.TextToken && len(bytes.TrimSpace(src[start:at])) > 0:
+			spans = append(spans, span{start, at, false})
+		}
+		switch {
+		case tt == tokens.StartTagToken && !slices.Contains(void, tag):
+			depth++
+		case tt == tokens.EndTagToken && depth > 0:
+			depth--
+		}
+	}
+	if sections == 0 || depth != 0 {
+		return src
+	}
+	var out bytes.Buffer
+	last := 0
+	for i := 0; i < len(spans); i++ {
+		if spans[i].section {
+			continue
+		}
+		j := i
+		for j+1 < len(spans) && !spans[j+1].section {
+			j++
+		}
+		out.Write(src[last:spans[i].start])
+		out.WriteString("<section>\n")
+		out.Write(src[spans[i].start:spans[j].end])
+		out.WriteString("\n</section>")
+		last, i = spans[j].end, j
+	}
+	out.Write(src[last:])
+	return out.Bytes()
+}
+
+var external = regexp.MustCompile(`^https://[A-Za-z0-9.-]+(:[0-9]+)?/[^\s"'<>]*$`)
+
+// assetTypes are the files that may be served as they are.
+var assetTypes = append([]string{".css", ".js", ".ico", ".woff", ".woff2", ".ttf", ".otf", ".webmanifest", ".json"}, media...)
+
+// copyAssets keeps public/assets at the same paths, so references keep working,
+// and finds the stylesheets and scripts the old layout loaded.
+func (m *siteMigration) copyAssets() error {
+	err := fs.WalkDir(m.old.FS(), "public/assets", func(p string, d fs.DirEntry, err error) error {
+		if errors.Is(err, fs.ErrNotExist) && p == "public/assets" {
+			return nil
+		}
+		if err != nil {
+			return err
+		}
+		if d.IsDir() || !d.Type().IsRegular() || strings.HasPrefix(d.Name(), ".") ||
+			!slices.Contains(assetTypes, strings.ToLower(path.Ext(p))) {
+			return nil
+		}
+		if _, err := os.Stat(filepath.Join(m.work, filepath.FromSlash(p))); err == nil {
+			m.report.note("%s has the same name as a new theme file and was not copied", p)
+			return nil
+		}
+		data, err := m.old.ReadFile(p)
+		if err != nil {
+			return err
+		}
+		return m.save(p, data)
+	})
+	if err != nil {
+		return err
+	}
+	if data, err := m.old.ReadFile("public/favicon.svg"); err == nil {
+		if err := m.save("public/assets/favicon.svg", data); err != nil {
+			return err
+		}
+	}
+	var layout []byte
+	for _, name := range []string{"header", "meta", "footer"} {
+		if data, err := m.old.ReadFile("partials/" + name + ".php"); err == nil {
+			layout = append(layout, urlEcho.ReplaceAll(data, []byte("${1}/"))...)
+		}
+	}
+	local := func(ref string) string {
+		u, err := url.Parse(strings.TrimSpace(ref))
+		if err != nil || u.Scheme != "" || u.Host != "" || strings.Contains(ref, "<?") {
+			return ""
+		}
+		p := "/" + strings.TrimPrefix(u.Path, "/")
+		if _, err := os.Stat(filepath.Join(m.work, "public", filepath.FromSlash(p))); err != nil || !strings.HasPrefix(p, "/assets/") {
+			return ""
+		}
+		return p
+	}
+	add := func(list *[]string, kind, ref string) {
+		if p := local(ref); p != "" {
+			if !slices.Contains(*list, p) {
+				*list = append(*list, p)
+			}
+		} else {
+			m.report.note("the old layout loads a %s that was not migrated: %s", kind, strings.SplitN(ref, "?", 2)[0])
+		}
+	}
+	layout = commentOnly.ReplaceAll(layout, nil)
+	for _, link := range stylesheet.FindAll(layout, -1) {
+		if h := hrefAttr.FindSubmatch(link); h != nil {
+			ref := html.UnescapeString(string(h[1]))
+			if !external.MatchString(ref) {
+				add(&m.styles, "stylesheet", ref)
+			} else if !slices.Contains(m.styles, ref) {
+				m.styles = append(m.styles, ref)
+				u, _ := url.Parse(ref)
+				note := "the site loads stylesheets from " + u.Host + "; visitors' browsers will contact it"
+				if !slices.Contains(m.report.Notes, note) {
+					m.report.note("%s", note)
+				}
+			}
+		}
+	}
+	for _, s := range scriptTag.FindAllSubmatch(layout, -1) {
+		if src := sourceAttr.FindSubmatch(s[1]); src != nil {
+			add(&m.scripts, "script", string(src[1]))
+		}
+	}
+	return nil
+}
+
+var brandClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*(logo|brand)`)
+
+type navLink struct {
+	Href  string `json:"href"`
+	Label string `json:"label,omitempty"`
+}
+
+// navigation keeps the old menu's links to things that now exist.
+func (m *siteMigration) navigation(hasBlog bool) []navLink {
+	var links []navLink
+	seen := map[string]bool{}
+	data, _ := m.old.ReadFile("partials/nav.php")
+	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	for _, a := range anchor.FindAllSubmatch(data, -1) {
+		href := "/" + strings.Trim(string(a[1]), "/") + "/"
+		if href == "//" {
+			href = "/"
+		}
+		if brandClass.Match(a[0][:bytes.IndexByte(a[0], '>')+1]) {
+			continue // the engine links the site name itself
+		}
+		p := m.pages[href]
+		blog := hasBlog && href == "/blog/"
+		if !strings.HasPrefix(string(a[1]), "/") || seen[href] || p == nil && !blog {
+			continue
+		}
+		seen[href] = true
+		label := strings.Join(strings.Fields(html.UnescapeString(string(anyTag.ReplaceAll(a[2], nil)))), " ")
+		if blog && label == "Blog" || p != nil && label == p.Title {
+			label = ""
+		}
+		links = append(links, navLink{href, label})
+	}
+	if len(links) > 0 {
+		return links
+	}
+	for _, u := range m.order {
+		links = append(links, navLink{Href: u})
+	}
+	if hasBlog {
+		links = append(links, navLink{Href: "/blog/"})
+	}
+	m.report.note("no menu was found; the navigation lists every page")
+	return links
+}
+
+var footerElement = regexp.MustCompile(`(?is)<footer\b[^>]*>(.*)</footer>`)
+
+// footer turns the old footer into a footer widget.
+func (m *siteMigration) footer() (bool, error) {
+	data, err := m.old.ReadFile("partials/footer.php")
+	if err != nil {
+		return false, nil
+	}
+	out, removed := m.expand(data, 1)
+	found := footerElement.FindSubmatch(out)
+	if found == nil {
+		m.report.note("partials/footer.php has no footer element; the footer was not migrated")
+		return false, nil
+	}
+	if removed > 0 {
+		m.report.note("footer: PHP was removed; check content/widgets/footer.html")
+	}
+	return true, m.save("content/widgets/footer.html", clean(found[1]))
+}

@@ -75,7 +75,27 @@ lw validate [--json] [directory]
 
 Exit status: 0 passed, 1 failed, 2 could not run.
 
-### Migrate a Blogger blog
+### Migrate a whole site
+
+```bash
+lw migrate ~/www/example.com -o ~/www/example.new --name "Example"
+```
+
+Creates a new site and leaves the old one untouched. It expects `public/` and, if present,
+`partials/`, and migrates:
+
+- each PHP page under `public/`, with its title and description; content partials are included
+- a heading block before `<main>` as the page's hero, and the old footer as a footer widget
+- the Blogger blog, if there is one
+- `public/assets/`, the old layout's stylesheets (including web fonts from other sites) and local
+  scripts, and menu links. When there are
+  old stylesheets, `theme.css` is reduced to layout without colors, so the site keeps its look
+
+No PHP is run, `config.php` is never opened, and other PHP is removed rather than copied, since it
+may hold secrets. The command lists what needs a person; expect forms, dynamic output and styling
+to need work.
+
+## Migrate a Blogger blog
 
 ```bash
 lw migrate blog --from path/to/public/blog --to path/to/site [--collection blog] [--dry-run]

@@ -71,6 +71,9 @@ func (c *checker) checkAssets() {
 	}
 	for i, v := range list(c.site, "styles") {
 		s, _ := v.(string)
+		if strings.HasPrefix(s, "https://") {
+			continue // AST-6; the schema checks its form
+		}
 		c.checkRef("site.json", 0, fmt.Sprintf("/styles/%d", i), s, true)
 	}
 	for _, e := range c.entries {

@@ -1,0 +1,75 @@
+package migrate
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+)
+
+func TestSite(t *testing.T) {
+	root := t.TempDir()
+	old, out := filepath.Join(root, "old"), filepath.Join(root, "new")
+	files := map[string]string{
+		"config.php":                  "<?php define('KEY', 'TOPSECRET');",
+		"partials/header.php":         `<html><head><link href="https://fonts.googleapis.com/css2?family=A&amp;display=swap" rel="stylesheet"><link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/style.css?v=1"><script src="https://other.example/x.js"></script></head><body>`,
+		"partials/nav.php":            `<nav><a class="nav-logo" href="<?= BASE_URL ?>">Logo</a><a href="<?= BASE_URL ?>">Home</a><a href="<?= BASE_URL ?>about/">Who</a><a href="<?= BASE_URL ?>gone/">Gone</a></nav>`,
+		"partials/hero.php":           `<section class="hero"><h1>Big</h1></section>`,
+		"partials/cta.php":            `<section><h2>Call</h2></section>`,
+		"partials/outro.php":          `<section><h2>Last word</h2></section>`,
+		"partials/footer.php":         `<footer><p>&copy; <?php echo date('Y'); ?></p></footer></body></html>`,
+		"public/index.php":            "<?php\nrequire '../config.php';\n$page_title = 'Home';\n$meta_description = 'It\\'s mine';\ninclude BASE_PATH . '/partials/header.php';\ninclude BASE_PATH . '/partials/hero.php';\n?>\n<main><div>ticker<br></div>\n<section><h2>A</h2></section>\n<?php include BASE_PATH . '/partials/cta.php'; ?>\n</main>\n<?php include BASE_PATH . '/partials/outro.php';\ninclude BASE_PATH . '/partials/footer.php';",
+		"public/about/index.php":      "<?php $page_title = \"About\"; ?>\n<main><style>.a{}</style><h2>Us</h2><?php $k = 'TOPSECRET'; echo $k; ?></main>",
+		"public/assets/css/style.css": "body{}",
+		"public/assets/index.php":     "<?php",
+		"public/.env":                 "TOPSECRET",
+	}
+	for name, data := range files {
+		p := filepath.Join(old, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if _, err := Site(old, filepath.Join(old, "inside"), SiteOptions{}); err == nil {
+		t.Fatal("output inside the old site must be refused")
+	}
+	if _, err := Site(old, out, SiteOptions{Name: "S", URL: "https://example.com/"}); err != nil {
+		t.Fatal(err)
+	}
+	findings, err := validate.Site(out, time.Now())
+	if err != nil || len(findings) != 0 {
+		t.Fatalf("findings: %+v %v", findings, err)
+	}
+	all := ""
+	filepath.Walk(out, func(p string, info os.FileInfo, err error) error {
+		if !info.IsDir() {
+			data, _ := os.ReadFile(p)
+			rel, _ := filepath.Rel(out, p)
+			all += "\n== " + filepath.ToSlash(rel) + "\n" + string(data)
+		}
+		return nil
+	})
+	for _, want := range []string{"== content/heroes/home.html", "== content/widgets/footer.html", "== public/assets/pages/about.css",
+		`"/assets/css/style.css"`, `"It's mine"`, `"label": "Who"`, "<section>\n<div>ticker<br></div>\n</section>", "<h2>Call</h2>", "Layout only", "<h2>Last word</h2>", `"https://fonts.googleapis.com/css2?family=A&display=swap"`} {
+		if !strings.Contains(all, want) || strings.Contains(all, "Logo") {
+			t.Errorf("missing %q in:%s", want, all)
+		}
+	}
+	for _, bad := range []string{"TOPSECRET", "<?php", "/gone/", "assets/index.php"} {
+		if strings.Contains(all, bad) {
+			t.Errorf("must not contain %q", bad)
+		}
+	}
+	if left, _ := filepath.Glob(filepath.Join(root, ".lw-migrate-*")); len(left) != 0 {
+		t.Errorf("work directory left behind: %v", left)
+	}
+	if _, err := Site(old, out, SiteOptions{}); err == nil {
+		t.Error("an existing site must not be written over")
+	}
+}

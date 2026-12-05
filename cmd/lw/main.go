@@ -24,12 +24,14 @@ const usage = `Usage:
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
+  lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
 create makes a new site, page or collection article.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
 serve, link and build are run by a registered engine; --lang picks one if there are several.
 validate checks a site against the LW CMS specification.
+migrate creates a new site from an old PHP site, which is not changed.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
 Exit status: 0 passed, 1 validation failed, 2 could not run.
 `
@@ -59,6 +61,9 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	if len(args) >= 2 && args[0] == "migrate" && args[1] == "blog" {
 		return migrateBlog(args[2:], out, errOut)
+	}
+	if len(args) >= 1 && args[0] == "migrate" {
+		return migrateSite(args[1:], out, errOut)
 	}
 	if len(args) == 0 || args[0] != "validate" {
 		fmt.Fprint(errOut, usage)

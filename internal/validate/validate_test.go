@@ -115,6 +115,7 @@ func TestViolations(t *testing.T) {
 		{"public secrets", "public/.env", "A=1", "SEC-3", "public"},
 		{"public site.json", "public/site.json", "{}", "SEC-3", "public"},
 		{"bad env file", ".env", "A=1\nsecretvalue", "ENV-10", "NAME=value"},
+		{"insecure stylesheet", "site.json", sub(site, `"name":"S"`, `"styles":["http://fonts.example/x.css"],"name":"S"`), "schema", "styles"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
