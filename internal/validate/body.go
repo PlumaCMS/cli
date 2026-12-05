@@ -13,9 +13,17 @@ type issue struct {
 	message string
 }
 
-// checkBody applies CONTENT-SPEC.md to one HTML body.
-func checkBody(src []byte) []issue {
+// reference is a URL found in a body.
+type reference struct {
+	line     int
+	url      string
+	embedded bool
+}
+
+// checkBody applies CONTENT-SPEC.md to one HTML body and collects its URLs.
+func checkBody(src []byte) ([]issue, []reference) {
 	var issues []issue
+	var refs []reference
 	z := html.NewTokenizer(bytes.NewReader(src))
 	line, headed := 1, false
 	for {
@@ -29,7 +37,7 @@ func checkBody(src []byte) []issue {
 		}
 		switch tt {
 		case html.ErrorToken:
-			return issues
+			return issues, refs
 		case html.DoctypeToken:
 			add("content", "a body is a fragment and cannot declare a doctype")
 		case html.StartTagToken, html.SelfClosingTagToken:
@@ -67,9 +75,11 @@ func checkBody(src []byte) []issue {
 					if t.Data == "header" && strings.Contains(" "+a.Val+" ", " site-header ") {
 						add("content", "header.site-header belongs to the layout")
 					}
-				case a.Key == "href" || a.Key == "src" || a.Key == "action" || a.Key == "formaction":
+				case a.Key == "href" || a.Key == "src" || a.Key == "poster" || a.Key == "action" || a.Key == "formaction":
 					if !safeURL(a.Val) {
 						add("OUT-3", "URL scheme is not allowed in "+a.Key)
+					} else if a.Key == "href" || a.Key == "src" || a.Key == "poster" {
+						refs = append(refs, reference{at, a.Val, a.Key != "href"})
 					}
 				}
 			}

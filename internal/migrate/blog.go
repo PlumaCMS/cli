@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io/fs"
+	"net/url"
 	"os"
 	"path"
 	"path/filepath"
@@ -95,6 +96,12 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	var outputs []output
 	var index bytes.Buffer
 	listed := map[string]bool{}
+	abs, err := filepath.Abs(from)
+	if err != nil {
+		return nil, err
+	}
+	assets := &mover{report: report, src: src, prefix: "/" + filepath.Base(abs) + "/", collection: collection,
+		moved: map[string]string{}, taken: map[string]bool{}}
 	dir := path.Dir(col.Index)
 	validSlug := regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
@@ -139,8 +146,8 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 		}
 		if img := e.text("org_image"); img != "" {
 			a.Image = &image{"/" + strings.TrimLeft(img, "/")}
+			a.Image.Src = assets.move(slug, path.Dir(rest), a.Image.Src)
 			report.note("%s: write alt text for image %s", slug, a.Image.Src)
-			checkAsset(report, src, from, slug, a.Image.Src)
 		}
 		want := strings.TrimRight(col.Path, "/") + "/" + slug
 		if old := e.text("url"); old != "" && "/"+strings.Trim(old, "/") != want {
@@ -157,9 +164,10 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 		for _, line := range remaining {
 			report.note("%s: %s line %d has PHP that needs converting by hand", slug, target, line)
 		}
-		for _, m := range assetRef.FindAllSubmatch(converted, -1) {
-			checkAsset(report, src, from, slug, string(m[1]))
-		}
+		converted = assetRef.ReplaceAllFunc(converted, func(attr []byte) []byte {
+			m := assetRef.FindSubmatch(attr)
+			return []byte(string(m[1]) + assets.move(slug, path.Dir(rest), string(m[2])) + string(m[3]))
+		})
 		outputs = append(outputs, output{path.Join(dir, target), converted})
 
 		value, err := encode(a, "  ")
@@ -182,6 +190,11 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	if err != nil {
 		return nil, err
 	}
+
+	if assets.err != nil {
+		return nil, assets.err
+	}
+	outputs = append(outputs, assets.files...)
 
 	seen := map[string]bool{}
 	for _, o := range outputs {
@@ -233,7 +246,7 @@ var (
 	urlEcho  = regexp.MustCompile(`(=\s*["'])<\?(?:php\s+echo|=)\s*(?:SITE_URL|BASE_URL)\s*;?\s*\?>/?`)
 	phpBlock = regexp.MustCompile(`(?s)<\?(?:php\b|=)?(.*?)(?:\?>\n?|\z)`)
 	comments = regexp.MustCompile(`(?s)/\*.*?\*/|(?m)(?://|#)[^\n]*$`)
-	assetRef = regexp.MustCompile(`(?:src|href)\s*=\s*["'](/[^"'?#<]+\.[A-Za-z0-9]+)["']`)
+	assetRef = regexp.MustCompile(`(\s(?:src|href|poster)\s*=\s*["'])(/[^"'?#<]+\.[A-Za-z0-9]+)([?#"'])`)
 )
 
 // convertBody turns URL constants into root-relative links and drops PHP blocks
@@ -256,19 +269,50 @@ func convertBody(src []byte) ([]byte, []int) {
 	return out, lines
 }
 
-// checkAsset reports referenced files under the blog directory that are missing.
-func checkAsset(r *Report, src *os.Root, from, slug, url string) {
-	abs, err := filepath.Abs(from)
+// media lists the file types copied into public/. Anything else, PHP above all,
+// stays out of the web root.
+var media = []string{".jpg", ".jpeg", ".png", ".gif", ".webp", ".avif", ".svg", ".mp4", ".webm", ".mp3", ".pdf", ".zip"}
+
+// mover relocates files referenced under the old blog URL into public/assets/.
+type mover struct {
+	report     *Report
+	src        *os.Root
+	prefix     string // old URL prefix, such as "/blog/"
+	collection string
+	moved      map[string]string // old URL -> new URL, so each file is copied once
+	taken      map[string]bool
+	files      []output
+	err        error
+}
+
+// move returns the new URL for a reference, or the old one if it stays.
+func (m *mover) move(slug, dir, old string) string {
+	rel, ok := strings.CutPrefix(old, m.prefix)
+	if !ok || !slices.Contains(media, strings.ToLower(path.Ext(old))) {
+		return old
+	}
+	if to, ok := m.moved[old]; ok {
+		return to
+	}
+	name, err := url.PathUnescape(rel)
 	if err != nil {
-		return
+		name = rel
 	}
-	rel, ok := strings.CutPrefix(url, "/"+filepath.Base(abs)+"/")
-	if !ok {
-		return
+	data, err := m.src.ReadFile(name)
+	if err != nil {
+		m.report.note("%s: referenced file %s was not found; the link is unchanged", slug, old)
+		return old
 	}
-	if _, err := src.Stat(rel); err != nil {
-		r.note("%s: referenced file %s was not found", slug, url)
+	target := path.Join("public/assets", m.collection, dir, path.Base(name))
+	if m.taken[target] {
+		m.err = fmt.Errorf("two different files would both become %s", target)
+		return old
 	}
+	m.taken[target] = true
+	m.files = append(m.files, output{target, data})
+	to := (&url.URL{Path: strings.TrimPrefix(target, "public")}).EscapedPath()
+	m.moved[old] = to
+	return to
 }
 
 func encode(v any, prefix string) (string, error) {

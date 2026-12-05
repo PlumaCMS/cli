@@ -31,7 +31,8 @@ func fixture(t *testing.T) string {
 	write(t, dir, "site.json", site)
 	write(t, dir, "content/home.html", "<p>Hi</p>")
 	write(t, dir, "content/blog/index.json", index)
-	write(t, dir, "content/blog/post.html", `<h2>T</h2><img src="/a.png" alt=""><a href="mailto:a@example.com">m</a>`)
+	write(t, dir, "public/assets/a.png", "x")
+	write(t, dir, "content/blog/post.html", `<h2>T</h2><img src="/assets/a.png" alt=""><a href="mailto:a@example.com">m</a>`)
 	return dir
 }
 
@@ -88,6 +89,12 @@ func TestViolations(t *testing.T) {
 		{"no alt", "content/home.html", `<img src="/a.png">`, "content", "alt"},
 		{"h1", "content/home.html", "<h1>x</h1>", "content", "h1"},
 		{"skipped level", "content/home.html", "<h3>x</h3>", "content", "must be h2"},
+		{"missing asset", "content/home.html", `<img src="/assets/no.png" alt="">`, "AST-2", "not found"},
+		{"missing download", "content/home.html", `<a href="/assets/no.pdf">p</a>`, "AST-2", "not found"},
+		{"asset escape", "content/home.html", `<img src="/assets/../../site.json" alt="">`, "AST-2", "public"},
+		{"media outside assets", "content/home.html", `<img src="/blog/a.png" alt="">`, "AST-3", "/assets/"},
+		{"relative media", "content/home.html", `<img src="a.png" alt="">`, "AST-3", "relative"},
+		{"missing icon", "site.json", sub(site, `"name":"S"`, `"icons":[{"src":"/assets/f.svg"}],"name":"S"`), "AST-2", "icons"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},

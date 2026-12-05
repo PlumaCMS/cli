@@ -76,6 +76,7 @@ func Site(dir string, now time.Time) ([]Finding, error) {
 		c.collect(schemas.Index)
 		c.checkEntries()
 		c.checkReferences()
+		c.checkAssets()
 		c.checkUnlisted()
 	}
 	sort.SliceStable(c.findings, func(i, j int) bool {
@@ -285,8 +286,12 @@ func (c *checker) checkSource(e entry) {
 	case strings.HasSuffix(rel, ".md"):
 		c.add(Warning, rel, 0, "content", "Markdown bodies are not checked yet")
 	default:
-		for _, i := range checkBody(raw) {
+		issues, refs := checkBody(raw)
+		for _, i := range issues {
 			c.add(Error, rel, i.line, i.rule, "%s", i.message)
+		}
+		for _, r := range refs {
+			c.checkRef(rel, r.line, "", r.url, r.embedded)
 		}
 	}
 }
@@ -305,6 +310,7 @@ func (c *checker) resolve(file, at, href string) {
 	case c.hidden[n]:
 		c.fail(file, "SOT-5", "%s points to %s, which is not public", at, href)
 	case c.urls[n] != "":
+	case strings.HasPrefix(path, "/assets/"): // checked with the other assets
 	case filepath.Ext(path) != "":
 		c.add(Warning, file, 0, "SOT-5", "%s: cannot verify file %s", at, href)
 	default:
@@ -316,6 +322,7 @@ func (c *checker) link(at string, v any) {
 	l, _ := v.(object)
 	href, label := str(l, "href"), str(l, "label")
 	c.resolve("site.json", at, href)
+	c.checkRef("site.json", 0, at, href, false)
 	if label != "" && label == c.titles[norm(href)] {
 		c.fail("site.json", "SOT-3", "%s/label repeats the target's title; remove it", at)
 	}

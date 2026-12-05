@@ -41,7 +41,8 @@ func TestConvertBody(t *testing.T) {
 func setup(t *testing.T) (string, string) {
 	from, site := filepath.Join(t.TempDir(), "blog"), t.TempDir()
 	put(t, from, "articles/index.json", `{"b":{"title":"B <2>","slug":"b","date":"07/13/2026","author":"A","subtitle":"","url":"blog/b","path":"articles/2026/07/b.php","org_image":"blog/articles/media/x.png","tags":["t","t"],"extra":1}}`)
-	put(t, from, "articles/2026/07/b.php", "<h2>B</h2>")
+	put(t, from, "articles/2026/07/b.php", `<h2>B</h2><img src="<?php echo SITE_URL; ?>blog/articles/media/y.png"><a href="/blog/articles/2026/07/b.php">self</a>`)
+	put(t, from, "articles/media/y.png", "png")
 	put(t, site, "site.json", `{"author":{"name":"A"},"collections":{"blog":{"path":"/blog/","index":"content/blog/index.json"}}}`)
 	return from, site
 }
@@ -56,10 +57,20 @@ func TestBlog(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{`"B <2>"`, `"published": "2026-07-13"`, `"source": "2026/07/b.html"`, `"/blog/articles/media/x.png"`} {
+	for _, want := range []string{`"B <2>"`, `"published": "2026-07-13"`, `"source": "2026/07/b.html"`, `"/blog/articles/media/x.png"`} { // missing, so unchanged
 		if !strings.Contains(string(got), want) {
 			t.Errorf("index lacks %s:\n%s", want, got)
 		}
+	}
+	if b, err := os.ReadFile(filepath.Join(site, "public/assets/blog/2026/07/y.png")); err != nil || string(b) != "png" {
+		t.Errorf("media not copied: %v", err)
+	}
+	body, err := os.ReadFile(filepath.Join(site, "content/blog/2026/07/b.html"))
+	if err != nil || !strings.Contains(string(body), `src="/assets/blog/2026/07/y.png"`) {
+		t.Errorf("link not rewritten: %s %v", body, err)
+	}
+	if !strings.Contains(string(body), `href="/blog/articles/2026/07/b.php"`) {
+		t.Errorf("PHP files must not be moved: %s", body)
 	}
 	for _, gone := range []string{"author", "subtitle", "slug", "url", "alt"} {
 		if strings.Contains(string(got), `"`+gone+`"`) {

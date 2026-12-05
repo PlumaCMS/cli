@@ -33,7 +33,8 @@ PHP is never executed and existing files are never overwritten.
 - Converts `articles/index.json` and each `.php` article to the LW CMS formats.
 - Turns `SITE_URL` and `BASE_URL` at the start of an attribute into root-relative links. This
   assumes both point at the site root. Other PHP is left in place and reported.
-- Does not copy media, and does not write image `alt` text. Validation fails until you add it.
+- Copies referenced media to `public/assets/<collection>/YYYY/MM/` and rewrites the links.
+- Does not write image `alt` text. Validation fails until you add it.
 
 ## What `validate` checks
 
@@ -42,10 +43,11 @@ PHP is never executed and existing files are never overwritten.
 | Data | `site.json` and each collection's `index.json` against the schemas |
 | One source of truth | Duplicate keys, repeated inherited values, URLs defined twice, unresolved navigation, footer and `related` links |
 | Content | Missing, unlisted or doubly listed bodies; layout, script, style, server code, heading, `alt` and `lw-` rules |
+| Assets | `/assets/` references resolve under `public/`, and embedded local media uses them |
 | Safety | Body paths and symlinks that leave the site; disallowed URL schemes in bodies |
 
 ## Not yet checked
 
-Markdown bodies, links inside bodies, referenced asset files, themes, rendered output,
+Markdown bodies, page links inside bodies, `srcset` and CSS references, themes, rendered output,
 HTTP behavior, secrets under `extensions`, and `specVersion` compatibility.
 A pass means only that the checks above passed.
