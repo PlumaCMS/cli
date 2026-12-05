@@ -90,8 +90,7 @@ PHP is never executed and existing files are never overwritten.
 | Assets | `/assets/` references resolve under `public/`, and embedded local media uses them |
 | Safety | Body paths and symlinks that leave the site; disallowed URL schemes in bodies |
 
-## Not yet checked
+## Limits
 
-Markdown bodies, page links inside bodies, `srcset` and CSS references, themes, rendered output,
-HTTP behavior, secrets under `extensions`, and `specVersion` compatibility.
-A pass means only that the checks above passed.
+A pass means only that the checks above passed. Unchecked rules are tracked in `ROADMAP.md` in
+the LWCMS specification project.
