@@ -69,6 +69,10 @@ func (c *checker) checkAssets() {
 		icon, _ := v.(object)
 		c.checkRef("site.json", 0, fmt.Sprintf("/icons/%d/src", i), str(icon, "src"), true)
 	}
+	for i, v := range list(c.site, "styles") {
+		s, _ := v.(string)
+		c.checkRef("site.json", 0, fmt.Sprintf("/styles/%d", i), s, true)
+	}
 	for _, e := range c.entries {
 		image(e.file, e.at, e.data)
 		for _, field := range []string{"styles", "scripts"} {

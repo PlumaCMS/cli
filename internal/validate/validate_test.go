@@ -95,6 +95,7 @@ func TestViolations(t *testing.T) {
 		{"media outside assets", "content/home.html", `<img src="/blog/a.png" alt="">`, "AST-3", "/assets/"},
 		{"relative media", "content/home.html", `<img src="a.png" alt="">`, "AST-3", "relative"},
 		{"missing icon", "site.json", sub(site, `"name":"S"`, `"icons":[{"src":"/assets/f.svg"}],"name":"S"`), "AST-2", "icons"},
+		{"missing theme", "site.json", sub(site, `"name":"S"`, `"styles":["/assets/theme/theme.css"],"name":"S"`), "AST-2", "styles"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
