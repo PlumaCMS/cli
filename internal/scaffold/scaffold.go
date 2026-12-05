@@ -58,6 +58,7 @@ type taxonomy struct {
 type entry struct {
 	Title       string `json:"title"`
 	Source      string `json:"source"`
+	Hero        string `json:"hero,omitempty"`
 	Order       *int   `json:"order,omitempty"`
 	Description string `json:"description,omitempty"`
 	Published   string `json:"published,omitempty"`
@@ -124,7 +125,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"navigation", []link{{"/"}, {"/blog/"}}},
 		{"taxonomies", map[string]taxonomy{"category": {"Categories", map[string]string{}}, "tag": {"Tags", map[string]string{}}}},
 		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json", []string{"category", "tag"}, ""}}},
-		{"pages", map[string]entry{"/": {Title: "Home", Source: "content/pages/home.html"}}},
+		{"pages", map[string]entry{"/": {Title: "Home", Source: "content/pages/home.html", Hero: "content/heroes/home.html"}}},
 	}
 	for _, f := range fields {
 		if f.key == "author" && o.Author == "" {
@@ -140,7 +141,8 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 	}
 	files := []newFile{
 		{"site.json", config},
-		{"content/pages/home.html", []byte("<p>" + html.EscapeString(o.Description) + "</p>\n")},
+		{"content/pages/home.html", []byte("<section class=\"section\">\n  <div class=\"container\">\n    <h2>About</h2>\n    <p>" + html.EscapeString(o.Description) + "</p>\n  </div>\n</section>\n")},
+		{"content/heroes/home.html", []byte("<div class=\"container\">\n  <h1>Welcome</h1>\n  <p class=\"lead\">Write your hero here.</p>\n</div>\n")},
 		{"content/blog/index.json", []byte("{}\n")},
 		{".gitignore", []byte(ignored)},
 		{".env.example", []byte(example)},

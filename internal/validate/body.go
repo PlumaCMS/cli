@@ -2,15 +2,18 @@ package validate
 
 import (
 	"bytes"
+	"fmt"
 	"strings"
 
 	"golang.org/x/net/html"
+	"golang.org/x/net/html/atom"
 )
 
 type issue struct {
 	line    int
 	rule    string
 	message string
+	warning bool
 }
 
 // reference is a URL found in a body.
@@ -21,22 +24,25 @@ type reference struct {
 }
 
 // checkBody applies CONTENT-SPEC.md to one HTML body and collects its URLs.
-func checkBody(src []byte) ([]issue, []reference) {
+func checkBody(src []byte, hero bool) ([]issue, []reference) {
 	var issues []issue
 	var refs []reference
 	z := html.NewTokenizer(bytes.NewReader(src))
-	line, headed := 1, false
+	line, headed, titles := 1, false, 0
 	for {
 		tt := z.Next()
 		raw := string(z.Raw())
 		at := line
 		line += strings.Count(raw, "\n")
-		add := func(rule, msg string) { issues = append(issues, issue{at, rule, msg}) }
+		add := func(rule, msg string) { issues = append(issues, issue{at, rule, msg, false}) }
 		if strings.Contains(raw, "<?") || strings.Contains(raw, "<%") {
 			add("content", "server code is not allowed in a body")
 		}
 		switch tt {
 		case html.ErrorToken:
+			if hero && titles != 1 {
+				issues = append(issues, issue{1, "HERO-3", fmt.Sprintf("a hero needs exactly one h1, found %d", titles), false})
+			}
 			return issues, refs
 		case html.DoctypeToken:
 			add("content", "a body is a fragment and cannot declare a doctype")
@@ -48,10 +54,13 @@ func checkBody(src []byte) ([]issue, []reference) {
 			case "script", "style":
 				add("content", "<"+t.Data+"> is not allowed; list the file in scripts or styles")
 			case "h1":
-				add("content", "the layout renders the h1; start headings at h2")
+				titles++
+				if !hero {
+					add("content", "the layout renders the h1; start headings at h2")
+				}
 				headed = true
 			case "h2", "h3", "h4", "h5", "h6":
-				if !headed && t.Data != "h2" {
+				if !hero && !headed && t.Data != "h2" {
 					add("content", "the first heading must be h2, found "+t.Data)
 				}
 				headed = true
@@ -64,6 +73,8 @@ func checkBody(src []byte) ([]issue, []reference) {
 				switch {
 				case a.Key == "alt":
 					hasAlt = true
+				case a.Key == "style":
+					issues = append(issues, issue{at, "content", "the security policy blocks style attributes; use the theme", true})
 				case strings.HasPrefix(a.Key, "on"):
 					add("content", "event handler attribute "+a.Key+" is not allowed")
 				case a.Key == "class":
@@ -88,6 +99,25 @@ func checkBody(src []byte) ([]issue, []reference) {
 			}
 		}
 	}
+}
+
+// mixedSections reports a body with both top-level sections and content outside them.
+func mixedSections(src []byte) bool {
+	body := &html.Node{Type: html.ElementNode, Data: "body", DataAtom: atom.Body}
+	nodes, err := html.ParseFragment(bytes.NewReader(src), body)
+	if err != nil {
+		return false
+	}
+	var sections, loose bool
+	for _, n := range nodes {
+		switch {
+		case n.Type == html.ElementNode && n.Data == "section":
+			sections = true
+		case n.Type == html.ElementNode || n.Type == html.TextNode && strings.TrimSpace(n.Data) != "":
+			loose = true
+		}
+	}
+	return sections && loose
 }
 
 // safeURL allows relative URLs and the schemes listed in SECURITY-SPEC.md OUT-3.

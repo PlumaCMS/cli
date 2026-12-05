@@ -94,6 +94,7 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		c.checkTaxonomies()
 		c.checkLayouts()
 		c.checkEntries()
+		c.checkWidgets()
 		c.checkReferences()
 		c.checkAssets()
 		c.checkRedirects()
@@ -281,6 +282,7 @@ func (c *checker) checkEntries() {
 			repeat("canonical", "the derived URL")
 		}
 		c.checkSource(e)
+		c.checkHeader(e)
 	}
 }
 
@@ -311,12 +313,9 @@ func (c *checker) checkSource(e entry) {
 	case strings.HasSuffix(rel, ".md"):
 		c.add(Warning, rel, 0, "content", "Markdown bodies are not checked yet")
 	default:
-		issues, refs := checkBody(raw)
-		for _, i := range issues {
-			c.add(Error, rel, i.line, i.rule, "%s", i.message)
-		}
-		for _, r := range refs {
-			c.checkRef(rel, r.line, "", r.url, r.embedded)
+		c.checkHTML(rel, raw, false)
+		if e.collection == "" && mixedSections(raw) {
+			c.fail(rel, "LAY-3", "put all of the body in top-level sections, or none of it")
 		}
 	}
 }

@@ -217,3 +217,48 @@ func TestSecretsInGit(t *testing.T) {
 		t.Fatalf("want SEC-4, got %+v", f)
 	}
 }
+
+func TestLayout(t *testing.T) {
+	home := func(extra string) string { return strings.Replace(site, `"title":"Home"`, extra+`"title":"Home"`, 1) }
+	area := func(widgets string) string {
+		return strings.Replace(site, `"name":"S"`, `"widgets":`+widgets+`,"name":"S"`, 1)
+	}
+	for _, c := range []struct{ name, site, file, data, rule string }{
+		{"hero", home(`"hero":"content/heroes/h.html",`), "content/heroes/h.html", `<div><h1>Hi</h1></div>`, ""},
+		{"hero without h1", home(`"hero":"content/heroes/h.html",`), "content/heroes/h.html", `<h2>Hi</h2>`, "HERO-3"},
+		{"hero and banner", home(`"banner":{"label":"x"},"hero":"content/heroes/h.html",`), "content/heroes/h.html", `<h1>Hi</h1>`, "HERO-3"},
+		{"hero script", home(`"hero":"content/heroes/h.html",`), "content/heroes/h.html", `<h1>Hi</h1><script></script>`, "content"},
+		{"missing hero", home(`"hero":"content/heroes/none.html",`), "content/heroes/h.txt", ``, "SOT-5"},
+		{"unknown sidebar", home(`"sidebar":"nope",`), "x", ``, "SOT-5"},
+		{"footer as sidebar", strings.Replace(area(`{"footer":[]}`), `"title":"Home"`, `"sidebar":"footer","title":"Home"`, 1), "x", ``, "WID-2"},
+		{"widgets", area(`{"footer":[{"type":"html","source":"content/w.html"},{"type":"recent","collection":"blog"}],"b":[{"type":"html","source":"content/w.html"}]}`), "content/w.html", `<p>w</p>`, ""},
+		{"widget setting", area(`{"footer":[{"type":"recent","collection":"blog","taxonomy":"tag"}]}`), "x", ``, "WID-4"},
+		{"widget missing", area(`{"footer":[{"type":"html"}]}`), "x", ``, "WID-4"},
+		{"widget collection", area(`{"footer":[{"type":"recent","collection":"nope"}]}`), "x", ``, "SOT-5"},
+	} {
+		dir := fixture(t)
+		write(t, dir, "site.json", c.site)
+		write(t, dir, c.file, c.data)
+		if c.file == "x" || c.file == "content/heroes/h.txt" {
+			os.Remove(filepath.Join(dir, c.file))
+		}
+		got := check(t, dir)
+		found := false
+		for _, f := range got {
+			found = found || f.Rule == c.rule
+		}
+		if c.rule == "" && len(got) != 0 || c.rule != "" && !found {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+	for body, want := range map[string]bool{
+		"<section></section>\n<!-- c --><section><p>x</p></section>": false,
+		"<p>x</p><div><section></section></div>":                     false,
+		"<section></section><p>x</p>":                                true,
+		"text<section></section>":                                    true,
+	} {
+		if mixedSections([]byte(body)) != want {
+			t.Errorf("mixedSections(%q) != %v", body, want)
+		}
+	}
+}
