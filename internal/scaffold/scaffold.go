@@ -72,7 +72,9 @@ type newFile struct {
 }
 
 // ignored keeps secrets (SEC-4) and leftovers out of version control.
-const ignored = "# Secrets belong to the server, never to the repository.\nserver.json\n.env\n.env.*\n\n*.tmp\n.DS_Store\n"
+const ignored = "# Secrets stay out of the repository.\n.env\n.env.*\n!.env.example\n\n*.tmp\n.DS_Store\n"
+
+const example = "# Copy to .env and fill in. Never commit .env.\n# LW_SITE_URL=http://localhost:8000/\n"
 
 // Site creates a site in dir, which must be missing or empty. It returns the
 // files written.
@@ -141,6 +143,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"content/pages/home.html", []byte("<p>" + html.EscapeString(o.Description) + "</p>\n")},
 		{"content/blog/index.json", []byte("{}\n")},
 		{".gitignore", []byte(ignored)},
+		{".env.example", []byte(example)},
 	}
 	err = fs.WalkDir(starter, "starter", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {

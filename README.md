@@ -48,8 +48,9 @@ Editing a JSON file keeps its key order and indentation; other spacing is normal
 The starter theme comes from the spec's example site. Put your own styles in
 `public/assets/theme/custom.css`; no command changes an existing site's theme.
 
-New sites get a `.gitignore` for secret files. `site.json` belongs in Git and must hold no secrets;
-`validate` reports likely ones, secret files in `public/`, and secret files that Git tracks.
+Secrets go in `.env`, which new sites ignore in Git; `.env.example` lists what a deployment needs.
+`site.json` belongs in Git and must hold no secrets. `validate` reports likely ones, a badly formed
+`.env`, and `.env` files in `public/` or tracked by Git.
 
 ## Sitemap and robots.txt
 

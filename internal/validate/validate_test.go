@@ -114,6 +114,7 @@ func TestViolations(t *testing.T) {
 		{"secret by shape", "site.json", sub(site, `"name":"S"`, `"extensions":{"mail":"sk_live_abc123"},"name":"S"`), "SEC-1", "mail"},
 		{"public secrets", "public/.env", "A=1", "SEC-3", "public"},
 		{"public site.json", "public/site.json", "{}", "SEC-3", "public"},
+		{"bad env file", ".env", "A=1\nsecretvalue", "ENV-10", "NAME=value"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
@@ -199,18 +200,19 @@ func TestSecretsInGit(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 	dir := fixture(t)
-	write(t, dir, "server.json", "{}")
+	write(t, dir, ".env", "A=1")
+	write(t, dir, ".env.example", "A=")
 	git := func(args ...string) {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
 			t.Fatalf("%v: %s", err, out)
 		}
 	}
 	git("init", "-q")
-	git("add", "site.json")
+	git("add", "site.json", ".env.example")
 	if f := check(t, dir); len(f) != 0 {
-		t.Fatalf("an untracked server.json and a tracked site.json are fine: %+v", f)
+		t.Fatalf("an untracked .env and tracked site.json and .env.example are fine: %+v", f)
 	}
-	git("add", "server.json")
+	git("add", "-f", ".env") // -f: the machine may ignore .env globally
 	if f := check(t, dir); len(f) != 1 || f[0].Rule != "SEC-4" {
 		t.Fatalf("want SEC-4, got %+v", f)
 	}

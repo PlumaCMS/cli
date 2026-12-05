@@ -2,12 +2,15 @@ package validate
 
 import (
 	"bytes"
+	"errors"
 	"io/fs"
 	"os/exec"
 	"path"
 	"path/filepath"
 	"regexp"
 	"strings"
+
+	"github.com/DevShedLabs/lwcms-cli/internal/env"
 )
 
 var (
@@ -17,7 +20,24 @@ var (
 
 // secretFile reports whether a file name is one that holds secrets.
 func secretFile(name string) bool {
-	return name == "server.json" || name == ".env" || strings.HasPrefix(name, ".env.") && name != ".env.example"
+	return name == ".env" || strings.HasPrefix(name, ".env.") && name != ".env.example"
+}
+
+// checkEnv applies the format rules of ENV-SPEC.md.
+func (c *checker) checkEnv() {
+	for _, name := range []string{".env", ".env.example"} {
+		data, err := c.read(name)
+		if err != nil {
+			if !errors.Is(err, fs.ErrNotExist) {
+				c.fail(name, "ENV-1", "cannot be read: %v", cause(err))
+			}
+			continue
+		}
+		var bad *env.Error
+		if _, err := env.Parse(data); errors.As(err, &bad) {
+			c.add(Error, name, bad.Line, "ENV-10", "%s", bad.Reason)
+		}
+	}
 }
 
 // checkSecrets applies SEC-1, SEC-3 and SEC-4.
@@ -62,7 +82,7 @@ func (c *checker) findSecrets(at, key string, v any) {
 		}
 	case string:
 		if secretValue.MatchString(v) || v != "" && !strings.HasPrefix(key, "/") && secretKey.MatchString(key) {
-			c.fail("site.json", "SEC-1", "%s looks like a secret; keep it in the server configuration, and change it if it was ever committed", at)
+			c.fail("site.json", "SEC-1", "%s looks like a secret; keep it in .env, and change it if it was ever committed", at)
 		}
 	}
 }
