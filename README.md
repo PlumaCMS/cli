@@ -45,7 +45,8 @@ lw validate
 
 New files are never written over existing ones, and a URL that is already in use is refused.
 Editing a JSON file keeps its key order and indentation; other spacing is normalized.
-The starter theme comes from the spec's example site.
+The starter theme comes from the spec's example site. Put your own styles in
+`public/assets/theme/custom.css`; no command changes an existing site's theme.
 
 ## Sitemap and robots.txt
 
