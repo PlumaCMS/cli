@@ -81,3 +81,21 @@ func TestRefusals(t *testing.T) {
 		t.Fatalf("want ErrInvalid, got %v", err)
 	}
 }
+
+func TestRobots(t *testing.T) {
+	dir := fixture(t)
+	now := time.Date(2026, 12, 6, 0, 0, 0, 0, time.UTC)
+	for range 2 { // its own output may be replaced
+		if _, f, err := Robots(dir, now, false); err != nil {
+			t.Fatal(err, f)
+		}
+	}
+	b, err := os.ReadFile(filepath.Join(dir, "public/robots.txt"))
+	if err != nil || !strings.Contains(string(b), "Sitemap: https://example.com/sub/sitemap.xml\n") {
+		t.Fatalf("%v %s", err, b)
+	}
+	put(t, dir, "public/robots.txt", "User-agent: *")
+	if _, _, err := Robots(dir, now, false); err == nil {
+		t.Fatal("must not replace a hand-written robots.txt")
+	}
+}

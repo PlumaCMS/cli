@@ -62,8 +62,9 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	var cfg struct {
 		Author      *struct{ Name string } `json:"author"`
 		Collections map[string]struct {
-			Path  string `json:"path"`
-			Index string `json:"index"`
+			Path          string `json:"path"`
+			Index         string `json:"index"`
+			RedirectQuery string `json:"redirectQuery"`
 		} `json:"collections"`
 	}
 	raw, err := os.ReadFile(filepath.Join(site, "site.json"))
@@ -93,6 +94,9 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	}
 
 	report := &Report{}
+	if col.RedirectQuery == "" {
+		report.note("set collections.%s.redirectQuery to \"article\" in site.json so old ?article= links redirect", collection)
+	}
 	var outputs []output
 	var index bytes.Buffer
 	listed := map[string]bool{}

@@ -12,11 +12,18 @@ import (
 	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
-func generateSitemap(args []string, out, errOut io.Writer) int {
-	flags := flag.NewFlagSet("generate sitemap", flag.ContinueOnError)
+type generator func(dir string, now time.Time, force bool) (*generate.Result, []validate.Finding, error)
+
+func generateFile(kind string, args []string, out, errOut io.Writer) int {
+	run := map[string]generator{"sitemap": generate.Sitemap, "robots": generate.Robots}[kind]
+	if run == nil {
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+	flags := flag.NewFlagSet("generate "+kind, flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	site := flags.String("site", ".", "site directory")
-	force := flags.Bool("force", false, "replace a sitemap that lw did not write")
+	force := flags.Bool("force", false, "replace a file that lw did not write")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -24,7 +31,7 @@ func generateSitemap(args []string, out, errOut io.Writer) int {
 		fmt.Fprint(errOut, usage)
 		return 2
 	}
-	result, findings, err := generate.Sitemap(*site, time.Now(), *force)
+	result, findings, err := run(*site, time.Now(), *force)
 	if errors.Is(err, generate.ErrInvalid) {
 		for _, f := range findings {
 			if f.Severity == validate.Error {
@@ -38,9 +45,15 @@ func generateSitemap(args []string, out, errOut io.Writer) int {
 		fmt.Fprintln(errOut, "lw:", err)
 		return 2
 	}
-	fmt.Fprintf(out, "wrote %s with %d URLs under %s\n", result.File, result.Count, result.Base)
+	fmt.Fprintf(out, "wrote %s for %s\n", result.File, result.Base)
+	if kind == "sitemap" {
+		fmt.Fprintf(out, "%d URLs listed\n", result.Count)
+	}
 	if u, err := url.Parse(result.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
-		fmt.Fprintln(out, "warning: site.url is a local address; set the public URL before deploying this sitemap")
+		fmt.Fprintln(out, "warning: site.url is a local address; set the public URL before deploying this file")
+	}
+	if u, err := url.Parse(result.Base); err == nil && kind == "robots" && u.Path != "/" {
+		fmt.Fprintln(out, "warning: crawlers read robots.txt only at the root of a host, not in a subdirectory")
 	}
 	return 0
 }

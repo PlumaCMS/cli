@@ -91,6 +91,7 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		c.checkEntries()
 		c.checkReferences()
 		c.checkAssets()
+		c.checkRedirects()
 		c.checkUnlisted()
 	}
 	sort.SliceStable(c.findings, func(i, j int) bool {

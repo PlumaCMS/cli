@@ -27,7 +27,7 @@ New files are never written over existing ones, and a URL that is already in use
 Editing a JSON file keeps its key order and indentation; other spacing is normalized.
 The starter theme comes from the spec's example site.
 
-## Sitemap
+## Sitemap and robots.txt
 
 ```bash
 lw generate sitemap [--site my-site]
@@ -37,6 +37,9 @@ Writes `public/sitemap.xml` from a site that passes validation, using `site.url`
 future-dated posts, `index: false` and pages with a canonical elsewhere are left out. Run it again
 after content changes, including on the day a scheduled post goes public. A sitemap that `lw`
 did not write is kept unless you pass `--force`.
+
+`lw generate robots` writes `public/robots.txt`, pointing to the sitemap, the same way. The PHP
+engine serves both live, so generate them only for static hosting or to override the engine.
 
 ## Use
 

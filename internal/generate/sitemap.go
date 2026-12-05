@@ -64,29 +64,38 @@ func Sitemap(dir string, now time.Time, force bool) (*Result, []validate.Finding
 	var out bytes.Buffer
 	fmt.Fprintf(&out, "%s%s\n%s\n", xml.Header, marker, body)
 
-	root, err := os.OpenRoot(dir)
-	if err != nil {
-		return nil, nil, err
-	}
-	defer root.Close()
-	old, err := root.ReadFile(file)
-	switch {
-	case errors.Is(err, fs.ErrNotExist):
-	case err != nil:
-		return nil, nil, err
-	case !force && !bytes.Contains(old, []byte(marker)):
-		return nil, nil, fmt.Errorf("%s was not written by lw; use --force to replace it", file)
-	}
-	if err := root.MkdirAll("public", 0o755); err != nil {
-		return nil, nil, err
-	}
-	temp := file + ".tmp"
-	if err := root.WriteFile(temp, out.Bytes(), 0o644); err != nil {
-		return nil, nil, err
-	}
-	if err := root.Rename(temp, file); err != nil {
-		root.Remove(temp)
+	if err := replace(dir, file, marker, out.Bytes(), force); err != nil {
 		return nil, nil, err
 	}
 	return &Result{file, len(set.URLs), listing.SiteURL}, findings, nil
+}
+
+// replace writes a generated file. An existing file without the marker was not
+// written by lw and is only replaced when force is set.
+func replace(dir, name, marker string, data []byte, force bool) error {
+	root, err := os.OpenRoot(dir)
+	if err != nil {
+		return err
+	}
+	defer root.Close()
+	old, err := root.ReadFile(name)
+	switch {
+	case errors.Is(err, fs.ErrNotExist):
+	case err != nil:
+		return err
+	case !force && !bytes.Contains(old, []byte(marker)):
+		return fmt.Errorf("%s was not written by lw; use --force to replace it", name)
+	}
+	if err := root.MkdirAll("public", 0o755); err != nil {
+		return err
+	}
+	temp := name + ".tmp"
+	if err := root.WriteFile(temp, data, 0o644); err != nil {
+		return err
+	}
+	if err := root.Rename(temp, name); err != nil {
+		root.Remove(temp)
+		return err
+	}
+	return nil
 }

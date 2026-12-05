@@ -16,12 +16,12 @@ const usage = `Usage:
   lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft]
-  lw generate sitemap [--site .] [--force]
+  lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
 create makes a new site, page or collection article.
-generate sitemap writes public/sitemap.xml from a valid site.
+generate writes public/sitemap.xml or public/robots.txt from a valid site.
 validate checks a site against the LW CMS specification.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
 Exit status: 0 passed, 1 validation failed, 2 could not run.
@@ -33,8 +33,8 @@ func run(args []string, out, errOut io.Writer) int {
 	if len(args) >= 1 && args[0] == "create" {
 		return create(args[1:], out, errOut)
 	}
-	if len(args) >= 2 && args[0] == "generate" && args[1] == "sitemap" {
-		return generateSitemap(args[2:], out, errOut)
+	if len(args) >= 2 && args[0] == "generate" {
+		return generateFile(args[1], args[2:], out, errOut)
 	}
 	if len(args) >= 2 && args[0] == "migrate" && args[1] == "blog" {
 		return migrateBlog(args[2:], out, errOut)
