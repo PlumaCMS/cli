@@ -1,0 +1,126 @@
+package validate
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var now = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+
+const (
+	site  = `{"specVersion":"0.1","name":"S","description":"D","url":"https://example.com/","language":"en","author":{"name":"A"},"navigation":[{"href":"/"}],"collections":{"blog":{"path":"/blog/","title":"Blog","index":"content/blog/index.json"}},"pages":{"/":{"title":"Home","source":"content/home.html"}}}`
+	index = `{"post":{"title":"Post","source":"post.html","published":"2026-01-01"}}`
+)
+
+func write(t *testing.T, dir, name, body string) {
+	t.Helper()
+	p := filepath.Join(dir, name)
+	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func fixture(t *testing.T) string {
+	dir := t.TempDir()
+	write(t, dir, "site.json", site)
+	write(t, dir, "content/home.html", "<p>Hi</p>")
+	write(t, dir, "content/blog/index.json", index)
+	write(t, dir, "content/blog/post.html", `<h2>T</h2><img src="/a.png" alt=""><a href="mailto:a@example.com">m</a>`)
+	return dir
+}
+
+func check(t *testing.T, dir string) []Finding {
+	t.Helper()
+	f, err := Site(dir, now)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+func TestValidSite(t *testing.T) {
+	if f := check(t, fixture(t)); len(f) != 0 {
+		t.Fatalf("unexpected findings: %+v", f)
+	}
+}
+
+func TestSpecExample(t *testing.T) {
+	root := os.Getenv("LW_SPEC")
+	if root == "" {
+		t.Skip("LW_SPEC not set")
+	}
+	if f := check(t, filepath.Join(root, "examples/basic")); len(f) != 0 {
+		t.Fatalf("unexpected findings: %+v", f)
+	}
+}
+
+func TestViolations(t *testing.T) {
+	sub := func(s, old, new string) string {
+		if !strings.Contains(s, old) {
+			t.Fatalf("fixture lacks %q", old)
+		}
+		return strings.Replace(s, old, new, 1)
+	}
+	cases := []struct{ name, file, body, rule, want string }{
+		{"duplicate key", "site.json", sub(site, `"name":"S"`, `"name":"S","name":"T"`), "SOT-1", "defined twice"},
+		{"unknown field", "site.json", sub(site, `"name":"S"`, `"name":"S","API_KEY":"x"`), "schema", "API_KEY"},
+		{"bad date", "content/blog/index.json", sub(index, "2026-01-01", "01/01/2026"), "schema", "date"},
+		{"script link", "site.json", sub(site, `{"href":"/"}`, `{"label":"x","href":"javascript:x"}`), "schema", "pattern"},
+		{"protocol relative", "site.json", sub(site, `{"href":"/"}`, `{"label":"x","href":"//evil.example"}`), "schema", "pattern"},
+		{"repeated author", "content/blog/index.json", sub(index, `"title"`, `"author":{"name":"A"},"title"`), "SOT-3", "author"},
+		{"repeated type", "content/blog/index.json", sub(index, `"title"`, `"type":"BlogPosting","title"`), "SOT-3", "type"},
+		{"repeated label", "site.json", sub(site, `{"href":"/"}`, `{"label":"Home","href":"/"}`), "SOT-3", "label"},
+		{"url twice", "site.json", sub(site, `"pages":{`, `"pages":{"/blog":{"title":"B","source":"content/b.html"},`), "SOT-4", "already defined"},
+		{"dead link", "site.json", sub(site, `{"href":"/"}`, `{"href":"/nope/"}`), "SOT-5", "not defined"},
+		{"link to future post", "site.json", sub(site, `{"href":"/"}`, `{"href":"/blog/later"}`), "SOT-5", "not"},
+		{"missing body", "content/blog/index.json", sub(index, "post.html", "gone.html"), "content", "gone.html"},
+		{"escaping source", "content/blog/index.json", sub(index, "post.html", "../../x.html"), "FS-1", "inside"},
+		{"unlisted file", "content/stray.html", "<p></p>", "content", "not listed"},
+		{"script", "content/home.html", "<script>x()</script>", "content", "<script>"},
+		{"handler", "content/home.html", `<p onclick="x()">a</p>`, "content", "onclick"},
+		{"php", "content/home.html", `<a href="<?php echo X ?>">a</a>`, "content", "server code"},
+		{"no alt", "content/home.html", `<img src="/a.png">`, "content", "alt"},
+		{"h1", "content/home.html", "<h1>x</h1>", "content", "h1"},
+		{"skipped level", "content/home.html", "<h3>x</h3>", "content", "must be h2"},
+		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
+		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
+		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			dir := fixture(t)
+			write(t, dir, tc.file, tc.body)
+			got := check(t, dir)
+			for _, f := range got {
+				if f.Severity == Error && f.Rule == tc.rule && strings.Contains(f.Message, tc.want) {
+					return
+				}
+			}
+			t.Fatalf("want %s containing %q, got %+v", tc.rule, tc.want, got)
+		})
+	}
+}
+
+func TestSymlinkOutsideSite(t *testing.T) {
+	dir, outside := fixture(t), t.TempDir()
+	write(t, outside, "secret.html", "<p>s</p>")
+	target := filepath.Join(dir, "content/home.html")
+	if err := os.Remove(target); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join(outside, "secret.html"), target); err != nil {
+		t.Skip(err)
+	}
+	for _, f := range check(t, dir) {
+		if f.Rule == "FS-1" {
+			return
+		}
+	}
+	t.Fatal("symlink escape not reported")
+}

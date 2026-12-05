@@ -1,0 +1,79 @@
+// Command lw is the LW CMS command line tool.
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"os"
+	"time"
+
+	"github.com/DevShedLabs/lwcli/internal/validate"
+)
+
+const usage = `Usage: lw validate [--json] [directory]
+
+Checks a site against the LW CMS specification.
+Exit status: 0 passed, 1 failed, 2 could not run.
+`
+
+func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
+
+func run(args []string, out, errOut io.Writer) int {
+	if len(args) == 0 || args[0] != "validate" {
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+	flags := flag.NewFlagSet("validate", flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	asJSON := flags.Bool("json", false, "print findings as JSON")
+	if err := flags.Parse(args[1:]); err != nil {
+		return 2
+	}
+	if flags.NArg() > 1 {
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+	dir := "."
+	if flags.NArg() == 1 {
+		dir = flags.Arg(0)
+	}
+	findings, err := validate.Site(dir, time.Now())
+	if err != nil {
+		fmt.Fprintln(errOut, "lw:", err)
+		return 2
+	}
+	failed, warned := 0, 0
+	for _, f := range findings {
+		if f.Severity == validate.Error {
+			failed++
+		} else {
+			warned++
+		}
+	}
+	if *asJSON {
+		b, err := validate.MarshalFindings(findings)
+		if err != nil {
+			fmt.Fprintln(errOut, "lw:", err)
+			return 2
+		}
+		fmt.Fprintln(out, string(b))
+	} else {
+		for _, f := range findings {
+			at := f.File
+			if f.Line > 0 {
+				at = fmt.Sprintf("%s:%d", at, f.Line)
+			}
+			fmt.Fprintf(out, "%-7s %s  [%s] %s\n", f.Severity, at, f.Rule, f.Message)
+		}
+		verdict := "PASS"
+		if failed > 0 {
+			verdict = "FAIL"
+		}
+		fmt.Fprintf(out, "%s: %d errors, %d warnings\n", verdict, failed, warned)
+	}
+	if failed > 0 {
+		return 1
+	}
+	return 0
+}
