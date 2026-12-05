@@ -7,7 +7,8 @@ schemas:
 	rm -f internal/spec/schemas/*.json
 	cp $(SPEC)/schemas/*.schema.json internal/spec/schemas/
 	rm -rf internal/scaffold/starter
-	mkdir -p internal/scaffold/starter/theme
+	mkdir -p internal/scaffold/starter/theme internal/scaffold/starter/js
+	cp $(SPEC)/examples/basic/public/assets/js/custom.js internal/scaffold/starter/js/
 	cp $(SPEC)/examples/basic/public/assets/favicon.svg internal/scaffold/starter/
 	cp $(SPEC)/examples/basic/public/assets/theme/*.css internal/scaffold/starter/theme/
 

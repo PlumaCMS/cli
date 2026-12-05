@@ -211,10 +211,44 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	if err := json.Unmarshal(config.Values["styles"], &styles); err != nil {
 		return err
 	}
+	var scripts []string
+	if err := json.Unmarshal(config.Values["scripts"], &scripts); err != nil {
+		return err
+	}
+	// The old scripts come before the owner's custom.js.
+	if err := config.Put("scripts", append(slices.Clone(m.scripts), scripts...)); err != nil {
+		return err
+	}
+	fixed := m.fixedHeader()
+	header, err := m.headerParts(o.Name)
+	if err != nil {
+		return err
+	}
+	if fixed {
+		header["fixed"] = true
+	}
+	if len(header) > 0 {
+		if err := config.Put("header", header); err != nil {
+			return err
+		}
+	}
 	// The old styles come after the base theme and before the owner's custom.css. They
-	// carry the site's look, so the base theme is cut down to layout without colors.
+	// carry the site's look, so a layout file without colors takes the base theme's
+	// place. It has its own name so that a theme update leaves it alone.
 	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
-		if err := m.save("public/assets/theme/theme.css", []byte(structure)); err != nil {
+		layout := structure
+		if fixed {
+			layout += overlay
+		}
+		const name = "/assets/theme/layout.css"
+		if _, err := os.Stat(filepath.Join(m.work, "public", filepath.FromSlash(name))); err == nil {
+			return fmt.Errorf("the old site already has %s", name)
+		}
+		if err := m.save("public"+name, []byte(layout)); err != nil {
+			return err
+		}
+		styles[slices.Index(styles, "/assets/theme/theme.css")] = name
+		if err := os.Remove(filepath.Join(m.work, "public", "assets", "theme", "theme.css")); err != nil {
 			return err
 		}
 	}
@@ -228,7 +262,6 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if p.Desc == o.Description {
 			p.Desc = ""
 		}
-		p.Scripts = append(slices.Clone(m.scripts), p.Scripts...)
 		if err := pages.Put(u, p); err != nil {
 			return err
 		}
@@ -314,6 +347,43 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
 `
+
+// overlay fixes the header the way the old one was, over the page, because the older
+// styles already leave room for it. It borrows the page's background.
+const overlay = `.site-header.fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background-color: inherit; }
+html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
+.site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
+`
+
+var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
+
+var navElement = regexp.MustCompile(`(?is)<(?:nav|header)\b[^>]*\bclass\s*=\s*["']([^"']+)["']`)
+
+// fixedHeader reports whether the old menu was fixed in place: the first nav or
+// header of the layout has a class that an old stylesheet gives position: fixed.
+func (m *siteMigration) fixedHeader() bool {
+	var found []byte
+	for _, name := range []string{"header", "nav"} {
+		data, err := m.old.ReadFile("partials/" + name + ".php")
+		if err != nil {
+			continue
+		}
+		if e := navElement.FindSubmatch(commentOnly.ReplaceAll(data, nil)); e != nil {
+			found = e[1]
+			break
+		}
+	}
+	for _, class := range strings.Fields(string(found)) {
+		rule := regexp.MustCompile(`(?m)(?:^|[},])\s*(?:nav|header)?\.` + regexp.QuoteMeta(class) + `\s*(?:,[^{}]*)?\{[^}]*\bposition\s*:\s*fixed`)
+		for _, style := range m.styles {
+			data, err := os.ReadFile(filepath.Join(m.work, "public", filepath.FromSlash(style)))
+			if err == nil && rule.Match(cssComment.ReplaceAll(data, nil)) {
+				return true
+			}
+		}
+	}
+	return false
+}
 
 // layoutPartials are replaced by the engine's own layout.
 var layoutPartials = []string{"header", "nav", "meta", "head", "footer", "banner", "blog-header"}
@@ -631,6 +701,52 @@ func (m *siteMigration) copyAssets() error {
 	return nil
 }
 
+var (
+	actionClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*cta`)
+	classValue  = regexp.MustCompile(`(?i)class\s*=\s*["']([^"']*)["']`)
+	currentAttr = regexp.MustCompile(`\s+aria-current\s*=\s*["'][^"']*["']`)
+)
+
+// headerParts keeps the old logo and action link as fragments of the header.
+func (m *siteMigration) headerParts(siteName string) (map[string]any, error) {
+	parts := map[string]any{}
+	data, err := m.old.ReadFile("partials/nav.php")
+	if err != nil {
+		return parts, nil
+	}
+	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	for _, a := range anchor.FindAllSubmatch(data, -1) {
+		opening := a[0][:bytes.IndexByte(a[0], '>')+1]
+		key, fragment := "", []byte(nil)
+		switch {
+		case brandClass.Match(opening):
+			inner := bytes.TrimSpace(a[2])
+			if bytes.Contains(inner, []byte("<?")) || string(inner) == siteName || len(inner) == 0 {
+				continue
+			}
+			// The old class goes along, so the old logo styles still apply.
+			class := ""
+			if c := classValue.FindSubmatch(opening); c != nil {
+				class = fmt.Sprintf(" class=%q", c[1])
+			}
+			key, fragment = "brand", fmt.Appendf(nil, "<span%s>%s</span>\n", class, inner)
+		case actionClass.Match(opening) && !bytes.Contains(a[0], []byte("<?")):
+			key, fragment = "extra", append(currentAttr.ReplaceAll(bytes.Clone(a[0]), nil), '\n')
+		default:
+			continue
+		}
+		if _, done := parts[key]; done {
+			continue
+		}
+		name := "content/header/" + key + ".html"
+		if err := m.save(name, fragment); err != nil {
+			return nil, err
+		}
+		parts[key] = name
+	}
+	return parts, nil
+}
+
 var brandClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*(logo|brand)`)
 
 type navLink struct {
@@ -649,8 +765,8 @@ func (m *siteMigration) navigation(hasBlog bool) []navLink {
 		if href == "//" {
 			href = "/"
 		}
-		if brandClass.Match(a[0][:bytes.IndexByte(a[0], '>')+1]) {
-			continue // the engine links the site name itself
+		if opening := a[0][:bytes.IndexByte(a[0], '>')+1]; brandClass.Match(opening) || actionClass.Match(opening) {
+			continue // these become header fragments
 		}
 		p := m.pages[href]
 		blog := hasBlog && href == "/blog/"

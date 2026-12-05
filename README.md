@@ -47,7 +47,8 @@ New files are never written over existing ones, and a URL that is already in use
 Editing a JSON file keeps its key order and indentation; other spacing is normalized.
 A new site's home page has its own hero, `content/heroes/home.html`.
 The starter theme comes from the spec's example site. Put your own styles in
-`public/assets/theme/custom.css`; no command changes an existing site's theme.
+`public/assets/theme/custom.css` and scripts in `public/assets/js/custom.js`; no command changes an
+existing site's theme.
 
 Secrets go in `.env`, which new sites ignore in Git; `.env.example` lists what a deployment needs.
 `site.json` belongs in Git and must hold no secrets. `validate` reports likely ones, a badly formed
@@ -87,9 +88,10 @@ Creates a new site and leaves the old one untouched. It expects `public/` and, i
 - each PHP page under `public/`, with its title and description; content partials are included
 - a heading block before `<main>` as the page's hero, and the old footer as a footer widget
 - the Blogger blog, if there is one
+- the old logo and action link as header fragments, and whether the menu was fixed in place
 - `public/assets/`, the old layout's stylesheets (including web fonts from other sites) and local
   scripts, and menu links. When there are
-  old stylesheets, `theme.css` is reduced to layout without colors, so the site keeps its look
+  old stylesheets, a colorless `layout.css` replaces `theme.css`, so the site keeps its look
 
 No PHP is run, `config.php` is never opened, and other PHP is removed rather than copied, since it
 may hold secrets. The command lists what needs a person; expect forms, dynamic output and styling

@@ -263,3 +263,30 @@ func TestLayout(t *testing.T) {
 		}
 	}
 }
+
+func TestHeaderAndScripts(t *testing.T) {
+	with := func(extra string) string { return strings.Replace(site, `"name":"S"`, extra+`"name":"S"`, 1) }
+	for _, c := range []struct{ name, site, html, rule string }{
+		{"brand", with(`"header":{"brand":"content/h.html","fixed":true},"scripts":["https://cdn.example/x.js"],`), `<span>S</span>`, ""},
+		{"link in brand", with(`"header":{"brand":"content/h.html"},`), `<a href="/">S</a>`, "LAY-8"},
+		{"link in extra", with(`"header":{"extra":"content/h.html"},`), `<a href="/">S</a>`, ""},
+		{"heading", with(`"header":{"extra":"content/h.html"},`), `<h2>S</h2>`, "LAY-7"},
+		{"missing script", with(`"scripts":["/assets/none.js"],`), "", "AST-2"},
+		{"insecure script", with(`"scripts":["http://cdn.example/x.js"],`), "", "schema"},
+		{"repeated script", strings.Replace(with(`"scripts":["https://cdn.example/x.js"],`), `"title":"Home"`, `"scripts":["https://cdn.example/x.js"],"title":"Home"`, 1), "", "SOT-3"},
+	} {
+		dir := fixture(t)
+		write(t, dir, "site.json", c.site)
+		if c.html != "" {
+			write(t, dir, "content/h.html", c.html)
+		}
+		got := check(t, dir)
+		found := false
+		for _, f := range got {
+			found = found || f.Rule == c.rule
+		}
+		if c.rule == "" && len(got) != 0 || c.rule != "" && !found {
+			t.Errorf("%s: %+v", c.name, got)
+		}
+	}
+}

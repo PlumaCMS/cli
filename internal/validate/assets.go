@@ -5,6 +5,7 @@ import (
 	"net/url"
 	"os"
 	"path/filepath"
+	"slices"
 	"strings"
 )
 
@@ -69,18 +70,23 @@ func (c *checker) checkAssets() {
 		icon, _ := v.(object)
 		c.checkRef("site.json", 0, fmt.Sprintf("/icons/%d/src", i), str(icon, "src"), true)
 	}
-	for i, v := range list(c.site, "styles") {
-		s, _ := v.(string)
-		if strings.HasPrefix(s, "https://") {
-			continue // AST-6; the schema checks its form
+	for _, field := range []string{"styles", "scripts"} {
+		for i, v := range list(c.site, field) {
+			s, _ := v.(string)
+			if strings.HasPrefix(s, "https://") {
+				continue // AST-6 and AST-7; the schema checks its form
+			}
+			c.checkRef("site.json", 0, fmt.Sprintf("/%s/%d", field, i), s, true)
 		}
-		c.checkRef("site.json", 0, fmt.Sprintf("/styles/%d", i), s, true)
 	}
 	for _, e := range c.entries {
 		image(e.file, e.at, e.data)
 		for _, field := range []string{"styles", "scripts"} {
 			for i, v := range list(e.data, field) {
 				s, _ := v.(string)
+				if slices.Contains(list(c.site, field), v) {
+					c.fail(e.file, "SOT-3", "%s/%s/%d repeats a site-wide file; remove it", e.at, field, i)
+				}
 				c.checkRef(e.file, 0, fmt.Sprintf("%s/%s/%d", e.at, field, i), s, true)
 			}
 		}

@@ -1,11 +1,14 @@
 package validate
 
 import (
+	"bytes"
 	"errors"
 	"fmt"
 	"path/filepath"
 	"slices"
 	"strings"
+
+	"golang.org/x/net/html"
 )
 
 func (c *checker) checkHTML(rel string, raw []byte, hero bool) {
@@ -22,12 +25,16 @@ func (c *checker) checkHTML(rel string, raw []byte, hero bool) {
 	}
 }
 
-// fragment checks a hero or widget file. Unlike a body it may be used more than once.
-func (c *checker) fragment(file, at, rel string, hero bool) {
-	use := "a widget"
-	if hero {
-		use = "a hero"
-	}
+// How a fragment is used decides its rules.
+const (
+	heroUse   = "a hero"
+	widgetUse = "a widget"
+	brandUse  = "the header brand"
+	extraUse  = "the header extra"
+)
+
+// fragment checks a hero, widget or header file. Unlike a body it may be used more than once.
+func (c *checker) fragment(file, at, rel, use string) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) || !strings.HasPrefix(rel, "content/") {
 		return // reported by the schema
 	}
@@ -45,7 +52,35 @@ func (c *checker) fragment(file, at, rel string, hero bool) {
 	case err != nil:
 		c.fail(file, "SOT-5", "%s: %s: %v", at, rel, cause(err))
 	default:
-		c.checkHTML(rel, raw, hero)
+		c.checkHTML(rel, raw, use == heroUse)
+		if use == brandUse || use == extraUse {
+			c.checkHeaderHTML(rel, raw, use == brandUse)
+		}
+	}
+}
+
+// checkHeaderHTML applies LAY-7 and LAY-8.
+func (c *checker) checkHeaderHTML(rel string, raw []byte, brand bool) {
+	z := html.NewTokenizer(bytes.NewReader(raw))
+	for line := 1; ; {
+		tt := z.Next()
+		if tt == html.ErrorToken {
+			return
+		}
+		at := line
+		line += bytes.Count(z.Raw(), []byte("\n"))
+		if tt != html.StartTagToken && tt != html.SelfClosingTagToken {
+			continue
+		}
+		name, _ := z.TagName()
+		switch tag := string(name); tag {
+		case "h1", "h2", "h3", "h4", "h5", "h6":
+			c.add(Error, rel, at, "LAY-7", "the header cannot contain headings")
+		case "a", "button", "input", "select", "textarea":
+			if brand {
+				c.add(Error, rel, at, "LAY-8", "<%s> cannot be used in the brand, which is already a link", tag)
+			}
+		}
 	}
 }
 
@@ -75,7 +110,7 @@ func (c *checker) checkHeader(e entry) {
 		if _, ok := e.data["banner"]; ok {
 			c.fail(e.file, "HERO-3", "%s: a page has a hero or a banner, not both", e.at)
 		}
-		c.fragment(e.file, e.at+"/hero", hero, true)
+		c.fragment(e.file, e.at+"/hero", hero, heroUse)
 	}
 }
 
@@ -87,6 +122,11 @@ var settings = map[string]map[string]bool{
 }
 
 func (c *checker) checkWidgets() {
+	for key, use := range map[string]string{"brand": brandUse, "extra": extraUse} {
+		if source := str(obj(c.site, "header"), key); source != "" {
+			c.fragment("site.json", "/header/"+key, source, use)
+		}
+	}
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
 		c.sidebar("site.json", "/collections/"+id+"/sidebar", str(obj(collections, id), "sidebar"))
@@ -121,7 +161,7 @@ func (c *checker) checkWidgets() {
 				}
 			}
 			if source := str(w, "source"); source != "" {
-				c.fragment("site.json", at+"/source", source, false)
+				c.fragment("site.json", at+"/source", source, widgetUse)
 			}
 		}
 	}
