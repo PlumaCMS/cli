@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/migrate"
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/migrate"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 const usage = `Usage:
@@ -20,7 +20,7 @@ const usage = `Usage:
   lw [--lang=php] build <site> <output>
   lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
-  lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft]
+  lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft] [--order n]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]

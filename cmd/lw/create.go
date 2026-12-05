@@ -5,11 +5,12 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/scaffold"
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 // parseOne parses flags that may come before or after a single argument.
@@ -87,6 +88,14 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.Slug, "slug", "", "URL slug (default from the title)")
 		flags.StringVar(&o.Collection, "collection", "blog", "collection id in site.json")
 		flags.BoolVar(&o.Draft, "draft", false, "keep the post private")
+		flags.Func("order", "position in a docs collection (default: last)", func(v string) error {
+			n, err := strconv.Atoi(v)
+			if err != nil || n < 0 {
+				return fmt.Errorf("order must be a whole number, 0 or more")
+			}
+			o.Order = &n
+			return nil
+		})
 		date := flags.String("date", "", "publication date, YYYY-MM-DD (default today)")
 		term := func(taxonomy string) func(string) error {
 			return func(v string) error {

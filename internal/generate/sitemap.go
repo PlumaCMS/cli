@@ -12,7 +12,7 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 // marker identifies a sitemap this command wrote and may replace.

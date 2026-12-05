@@ -15,7 +15,7 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/DevShedLabs/lwcli/internal/spec"
+	"github.com/DevShedLabs/lwcms-cli/internal/spec"
 )
 
 const manifestName = "lw-engine.json"

@@ -18,7 +18,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
-	"github.com/DevShedLabs/lwcli/internal/spec"
+	"github.com/DevShedLabs/lwcms-cli/internal/spec"
 )
 
 const (
@@ -92,6 +92,7 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		c.collect(schemas.Index)
 		c.defineTerms()
 		c.checkTaxonomies()
+		c.checkLayouts()
 		c.checkEntries()
 		c.checkReferences()
 		c.checkAssets()
@@ -239,6 +240,9 @@ func (c *checker) collect(index *jsonschema.Schema) {
 		kind := str(col, "type")
 		if kind == "" {
 			kind = "BlogPosting"
+			if str(col, "layout") == "docs" {
+				kind = "Article"
+			}
 		}
 		for _, slug := range keys(articles) {
 			data := obj(articles, slug)

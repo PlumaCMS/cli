@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 var day = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
@@ -153,5 +153,40 @@ func TestPostTerms(t *testing.T) {
 	}
 	if _, err := Page(dir, PageOptions{URL: "/blog/tag/devops/", Title: "T"}); err == nil {
 		t.Error("a term page URL is taken")
+	}
+}
+
+func TestDocsEntries(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D"})
+	site := strings.Replace(read(t, dir, "site.json"), `"blog": {`, `"docs": {"path": "/docs/", "title": "Docs", "layout": "docs", "index": "content/docs/index.json"},
+    "blog": {`, 1)
+	for name, data := range map[string]string{"site.json": site, "content/docs/index.json": "{}"} {
+		p := filepath.Join(dir, name)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(data), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	five := 5
+	for _, o := range []PostOptions{{Title: "Install"}, {Title: "Use"}, {Title: "Intro", Order: &five}} {
+		o.Collection, o.Date = "docs", day
+		if _, err := Post(dir, o); err != nil {
+			t.Fatal(err)
+		}
+	}
+	valid(t, dir)
+	index := read(t, dir, "content/docs/index.json")
+	for _, want := range []string{`"order": 10`, `"order": 20`, `"order": 5`, `"source": "install.html"`} {
+		if !strings.Contains(index, want) {
+			t.Errorf("missing %s:\n%s", want, index)
+		}
+	}
+	if strings.Contains(index, "published") {
+		t.Errorf("docs need no date:\n%s", index)
+	}
+	if _, err := Post(dir, PostOptions{Title: "X", Collection: "blog", Date: day, Order: &five}); err == nil {
+		t.Error("a blog has no order")
 	}
 }

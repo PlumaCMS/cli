@@ -105,6 +105,10 @@ func TestViolations(t *testing.T) {
 		{"repeated label", "site.json", sub(site, `"name":"S"`, `"taxonomies":{"tag":{"title":"T","terms":{"a":"Go","b":"go"}}},"name":"S"`), "TAX-1", "twice"},
 		{"terms on a page", "site.json", sub(site, `"title":"Home"`, `"terms":{"tag":["a"]},"title":"Home"`), "TAX-4", "pages"},
 		{"old category field", "content/blog/index.json", sub(index, `"title"`, `"category":"X","title"`), "schema", "category"},
+		{"docs without order", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","title":"Blog"`), "COL-1", "order"},
+		{"order on a blog", "content/blog/index.json", sub(index, `"title"`, `"order":1,"title"`), "COL-2", "only docs"},
+		{"group on a blog", "site.json", sub(site, `"title":"Blog"`, `"groupBy":"tag","title":"Blog"`), "COL-3", "groupBy"},
+		{"paged docs", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","pageSize":2,"title":"Blog"`), "COL-7", "pageSize"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
@@ -171,4 +175,16 @@ func TestTermPages(t *testing.T) {
 		}
 	}
 	t.Error("linking a term with no articles must fail")
+}
+
+func TestOneGroupPerArticle(t *testing.T) {
+	dir := fixture(t)
+	docs := strings.Replace(site, `"title":"Blog"`, `"layout":"docs","taxonomies":["tag"],"groupBy":"tag","title":"Blog"`, 1)
+	docs = strings.Replace(docs, `"name":"S"`, `"taxonomies":{"tag":{"title":"T","terms":{"a":"A","b":"B"}}},"name":"S"`, 1)
+	write(t, dir, "site.json", docs)
+	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title"`, `"order":1,"terms":{"tag":["a","b"]},"title"`, 1))
+	got := check(t, dir)
+	if len(got) != 1 || got[0].Rule != "COL-4" {
+		t.Fatalf("want only COL-4, got %+v", got)
+	}
 }

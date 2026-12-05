@@ -11,8 +11,8 @@ import (
 	"syscall"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/engine"
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/engine"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 func manageEngines(args []string, out, errOut io.Writer) int {

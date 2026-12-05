@@ -16,10 +16,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/jsonfile"
-	"github.com/DevShedLabs/lwcli/internal/spec"
-	"github.com/DevShedLabs/lwcli/internal/terms"
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/DevShedLabs/lwcms-cli/internal/spec"
+	"github.com/DevShedLabs/lwcms-cli/internal/terms"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 // starter holds the spec's example assets, copied in by `make schemas`.
@@ -47,6 +47,7 @@ type collection struct {
 	Title      string   `json:"title"`
 	Index      string   `json:"index"`
 	Taxonomies []string `json:"taxonomies,omitempty"`
+	Layout     string   `json:"layout,omitempty"`
 }
 
 type taxonomy struct {
@@ -57,6 +58,7 @@ type taxonomy struct {
 type entry struct {
 	Title       string `json:"title"`
 	Source      string `json:"source"`
+	Order       *int   `json:"order,omitempty"`
 	Description string `json:"description,omitempty"`
 	Published   string `json:"published,omitempty"`
 	Draft       bool   `json:"draft,omitempty"`
@@ -116,7 +118,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"styles", []string{"/assets/theme/tokens.css", "/assets/theme/theme.css"}},
 		{"navigation", []link{{"/"}, {"/blog/"}}},
 		{"taxonomies", map[string]taxonomy{"category": {"Categories", map[string]string{}}, "tag": {"Tags", map[string]string{}}}},
-		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json", []string{"category", "tag"}}}},
+		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json", []string{"category", "tag"}, ""}}},
 		{"pages", map[string]entry{"/": {Title: "Home", Source: "content/pages/home.html"}}},
 	}
 	for _, f := range fields {
@@ -236,6 +238,7 @@ type PostOptions struct {
 	Date                    time.Time
 	Terms                   []Term
 	NewTerms                bool // declare terms that site.json lacks
+	Order                   *int // docs only; the end of the list if nil
 }
 
 // Post adds an article to a collection of the site in dir.
@@ -285,7 +288,14 @@ func Post(dir string, o PostOptions) ([]string, error) {
 		}
 		o.Date = time.Now().In(loc)
 	}
+	docs := col.Layout == "docs"
+	if !docs && o.Order != nil {
+		return nil, fmt.Errorf("collection %s is not a docs collection; it has no order", o.Collection)
+	}
 	source := o.Date.Format("2006/01/") + o.Slug + ".html"
+	if docs {
+		source = o.Slug + ".html"
+	}
 	used := map[string][]string{}
 	declared := false
 	for _, t := range o.Terms {
@@ -301,7 +311,18 @@ func Post(dir string, o PostOptions) ([]string, error) {
 			used[t.Taxonomy] = append(used[t.Taxonomy], slug)
 		}
 	}
-	if err := index.Put(o.Slug, entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft, Terms: used}); err != nil {
+	item := entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft, Terms: used}
+	if docs {
+		item.Published = ""
+		if item.Order = o.Order; item.Order == nil {
+			next, err := nextOrder(index)
+			if err != nil {
+				return nil, err
+			}
+			item.Order = &next
+		}
+	}
+	if err := index.Put(o.Slug, item); err != nil {
 		return nil, err
 	}
 	body := newFile{path.Join(path.Dir(col.Index), source), []byte("<p>Write this post here.</p>\n")}
@@ -323,6 +344,21 @@ func Post(dir string, o PostOptions) ([]string, error) {
 		files = append(files, "site.json")
 	}
 	return files, err
+}
+
+// nextOrder leaves gaps, so an article can be placed between two others.
+func nextOrder(index *jsonfile.Object) (int, error) {
+	last := 0
+	for _, slug := range index.Keys {
+		var e struct {
+			Order int `json:"order"`
+		}
+		if err := json.Unmarshal(index.Values[slug], &e); err != nil {
+			return 0, fmt.Errorf("%s: %w", slug, err)
+		}
+		last = max(last, e.Order)
+	}
+	return last + 10, nil
 }
 
 type existing struct {

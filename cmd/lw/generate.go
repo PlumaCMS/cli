@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/generate"
-	"github.com/DevShedLabs/lwcli/internal/validate"
+	"github.com/DevShedLabs/lwcms-cli/internal/generate"
+	"github.com/DevShedLabs/lwcms-cli/internal/validate"
 )
 
 type generator func(dir string, now time.Time, force bool) (*generate.Result, []validate.Finding, error)

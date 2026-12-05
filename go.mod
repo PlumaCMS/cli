@@ -1,4 +1,4 @@
-module github.com/DevShedLabs/lwcli
+module github.com/DevShedLabs/lwcms-cli
 
 go 1.26.3
 

@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcli/internal/jsonfile"
-	"github.com/DevShedLabs/lwcli/internal/terms"
+	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/DevShedLabs/lwcms-cli/internal/terms"
 )
 
 type person struct {

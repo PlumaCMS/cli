@@ -1,5 +1,8 @@
 # LW CLI
 
+Part of LW CMS. The specification, quick start and roadmap are in
+[lwcms-spec](https://github.com/DevShedLabs/lwcms-spec).
+
 Command line tool for LW CMS. It works from the specification and depends on no engine.
 
 ## Build
