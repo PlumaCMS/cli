@@ -21,6 +21,7 @@ const usage = `Usage:
   lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft]
+                 [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]

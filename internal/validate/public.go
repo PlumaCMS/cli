@@ -73,6 +73,7 @@ func Public(dir string, now time.Time) (*Listing, []Finding, error) {
 		col := obj(collections, id)
 		l.URLs = append(l.URLs, URL{str(col, "path"), latest[str(col, "index")]})
 	}
+	l.URLs = append(l.URLs, c.termURLs...)
 	sort.Slice(l.URLs, func(i, j int) bool { return l.URLs[i].Path < l.URLs[j].Path })
 	return l, c.findings, nil
 }

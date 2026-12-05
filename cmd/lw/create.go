@@ -88,6 +88,23 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.Collection, "collection", "blog", "collection id in site.json")
 		flags.BoolVar(&o.Draft, "draft", false, "keep the post private")
 		date := flags.String("date", "", "publication date, YYYY-MM-DD (default today)")
+		term := func(taxonomy string) func(string) error {
+			return func(v string) error {
+				name, value := taxonomy, v
+				if name == "" {
+					var ok bool
+					if name, value, ok = strings.Cut(v, "="); !ok {
+						return fmt.Errorf("want taxonomy=term")
+					}
+				}
+				o.Terms = append(o.Terms, scaffold.Term{Taxonomy: name, Value: value})
+				return nil
+			}
+		}
+		flags.Func("category", "category, may be repeated", term("category"))
+		flags.Func("tag", "tag, may be repeated", term("tag"))
+		flags.Func("term", "taxonomy=term, may be repeated", term(""))
+		flags.BoolVar(&o.NewTerms, "new-terms", false, "declare terms that site.json does not have yet")
 		run = func(title string) ([]string, string, error) {
 			o.Title = title
 			if *date != "" {

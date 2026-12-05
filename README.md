@@ -36,6 +36,7 @@ lw create site my-site --name "My Site" --description "What it is." --author "Yo
 cd my-site
 lw create page /about/ --title "About" --nav
 lw create post "Hello World"
+lw create post "Git Tips" --tag git --category Engineering --new-terms
 lw validate
 ```
 
@@ -77,6 +78,7 @@ PHP is never executed and existing files are never overwritten.
 - Converts `articles/index.json` and each `.php` article to the LW CMS formats.
 - Turns `SITE_URL` and `BASE_URL` at the start of an attribute into root-relative links. This
   assumes both point at the site root. Other PHP is left in place and reported.
+- Declares each category and tag in `site.json`, merging ones that differ only in case.
 - Copies referenced media to `public/assets/<collection>/YYYY/MM/` and rewrites the links.
 - Does not write image `alt` text. Validation fails until you add it.
 

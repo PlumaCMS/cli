@@ -40,7 +40,7 @@ func TestConvertBody(t *testing.T) {
 
 func setup(t *testing.T) (string, string) {
 	from, site := filepath.Join(t.TempDir(), "blog"), t.TempDir()
-	put(t, from, "articles/index.json", `{"b":{"title":"B <2>","slug":"b","date":"07/13/2026","author":"A","subtitle":"","url":"blog/b","path":"articles/2026/07/b.php","org_image":"blog/articles/media/x.png","tags":["t","t"],"extra":1}}`)
+	put(t, from, "articles/index.json", `{"b":{"title":"B <2>","slug":"b","date":"07/13/2026","author":"A","subtitle":"","url":"blog/b","path":"articles/2026/07/b.php","org_image":"blog/articles/media/x.png","tags":["t","T"],"category":"Big News","extra":1}}`)
 	put(t, from, "articles/2026/07/b.php", `<h2>B</h2><img src="<?php echo SITE_URL; ?>blog/articles/media/y.png"><a href="/blog/articles/2026/07/b.php">self</a>`)
 	put(t, from, "articles/media/y.png", "png")
 	put(t, site, "site.json", `{"author":{"name":"A"},"collections":{"blog":{"path":"/blog/","index":"content/blog/index.json"}}}`)
@@ -75,6 +75,15 @@ func TestBlog(t *testing.T) {
 	for _, gone := range []string{"author", "subtitle", "slug", "url", "alt"} {
 		if strings.Contains(string(got), `"`+gone+`"`) {
 			t.Errorf("index should not contain %s:\n%s", gone, got)
+		}
+	}
+	config, err := os.ReadFile(filepath.Join(site, "site.json"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, want := range []string{`"big-news": "Big News"`, `"t": "t"`, `"title": "Categories"`} {
+		if !strings.Contains(string(config), want) {
+			t.Errorf("site.json lacks %s:\n%s", want, config)
 		}
 	}
 	notes := strings.Join(r.Notes, "\n")

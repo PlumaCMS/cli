@@ -1,4 +1,5 @@
-package scaffold
+// Package jsonfile edits hand-written JSON without shuffling it.
+package jsonfile
 
 import (
 	"bytes"
@@ -10,16 +11,16 @@ import (
 
 // object is a JSON object that keeps its key order, so editing a hand-written
 // file does not shuffle it. Values are held as written.
-type object struct {
-	keys   []string
-	values map[string]json.RawMessage
+type Object struct {
+	Keys   []string
+	Values map[string]json.RawMessage
 }
 
-func newObject() *object { return &object{values: map[string]json.RawMessage{}} }
+func New() *Object { return &Object{Values: map[string]json.RawMessage{}} }
 
 // parseObject rejects repeated keys, because rewriting the file would silently
 // drop one of them.
-func parseObject(raw []byte) (*object, error) {
+func Parse(raw []byte) (*Object, error) {
 	if !json.Valid(raw) {
 		return nil, errors.New("invalid JSON")
 	}
@@ -27,7 +28,7 @@ func parseObject(raw []byte) (*object, error) {
 	if tok, err := dec.Token(); err != nil || tok != json.Delim('{') {
 		return nil, errors.New("expected a JSON object")
 	}
-	o := newObject()
+	o := New()
 	for dec.More() {
 		tok, err := dec.Token()
 		if err != nil {
@@ -38,65 +39,65 @@ func parseObject(raw []byte) (*object, error) {
 		if err := dec.Decode(&v); err != nil {
 			return nil, err
 		}
-		if _, dup := o.values[key]; dup {
+		if _, dup := o.Values[key]; dup {
 			return nil, fmt.Errorf("%q is defined twice; fix that first", key)
 		}
-		o.set(key, v)
+		o.Set(key, v)
 	}
 	return o, nil
 }
 
-func (o *object) set(key string, v json.RawMessage) {
-	if _, ok := o.values[key]; !ok {
-		o.keys = append(o.keys, key)
+func (o *Object) Set(key string, v json.RawMessage) {
+	if _, ok := o.Values[key]; !ok {
+		o.Keys = append(o.Keys, key)
 	}
-	o.values[key] = v
+	o.Values[key] = v
 }
 
 // put encodes a Go value into the object.
-func (o *object) put(key string, v any) error {
-	raw, err := marshal(v)
+func (o *Object) Put(key string, v any) error {
+	raw, err := Marshal(v)
 	if err != nil {
 		return err
 	}
-	o.set(key, raw)
+	o.Set(key, raw)
 	return nil
 }
 
 // child returns a nested object, empty if the key is absent.
-func (o *object) child(key string) (*object, error) {
-	raw, ok := o.values[key]
+func (o *Object) Child(key string) (*Object, error) {
+	raw, ok := o.Values[key]
 	if !ok {
-		return newObject(), nil
+		return New(), nil
 	}
-	c, err := parseObject(raw)
+	c, err := Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", key, err)
 	}
 	return c, nil
 }
 
-func (o *object) MarshalJSON() ([]byte, error) {
+func (o *Object) MarshalJSON() ([]byte, error) {
 	var b bytes.Buffer
 	b.WriteByte('{')
-	for i, k := range o.keys {
+	for i, k := range o.Keys {
 		if i > 0 {
 			b.WriteByte(',')
 		}
-		key, err := marshal(k)
+		key, err := Marshal(k)
 		if err != nil {
 			return nil, err
 		}
 		b.Write(key)
 		b.WriteByte(':')
-		b.Write(o.values[k])
+		b.Write(o.Values[k])
 	}
 	b.WriteByte('}')
 	return b.Bytes(), nil
 }
 
-func marshal(v any) ([]byte, error) {
-	if o, ok := v.(*object); ok {
+func Marshal(v any) ([]byte, error) {
+	if o, ok := v.(*Object); ok {
 		return o.MarshalJSON()
 	}
 	var b bytes.Buffer
@@ -109,7 +110,7 @@ func marshal(v any) ([]byte, error) {
 }
 
 // format renders the file, keeping the indentation of the previous version.
-func (o *object) format(previous []byte) ([]byte, error) {
+func (o *Object) Format(previous []byte) ([]byte, error) {
 	indent := "  "
 	for _, line := range strings.Split(string(previous), "\n") {
 		if t := strings.TrimLeft(line, " \t"); t != "" && t != line {

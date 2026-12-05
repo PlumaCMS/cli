@@ -40,6 +40,7 @@ type object = map[string]any
 // entry is one page or article, with where it was defined.
 type entry struct {
 	file, at, url, dir, defaultType string
+	collection                      string
 	data                            object
 }
 
@@ -53,6 +54,7 @@ type checker struct {
 	hidden   map[string]bool
 	sources  map[string]string // body file -> entry that lists it
 	today    string
+	termURLs []URL // term pages that have public articles
 }
 
 // Site validates the site rooted at dir. The error is for failures to run at all.
@@ -88,6 +90,8 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		}
 		c.today = now.In(loc).Format("2006-01-02")
 		c.collect(schemas.Index)
+		c.defineTerms()
+		c.checkTaxonomies()
 		c.checkEntries()
 		c.checkReferences()
 		c.checkAssets()
@@ -220,7 +224,7 @@ func (c *checker) collect(index *jsonschema.Schema) {
 	for _, url := range keys(pages) {
 		data := obj(pages, url)
 		c.define(url, "page "+url, "site.json", str(data, "title"))
-		c.entries = append(c.entries, entry{"site.json", "/pages/" + url, url, ".", "WebPage", data})
+		c.entries = append(c.entries, entry{"site.json", "/pages/" + url, url, ".", "WebPage", "", data})
 	}
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
@@ -240,7 +244,7 @@ func (c *checker) collect(index *jsonschema.Schema) {
 			data := obj(articles, slug)
 			url := strings.TrimRight(base, "/") + "/" + slug
 			c.define(url, "article "+slug, file, str(data, "title"))
-			c.entries = append(c.entries, entry{file, "/" + slug, url, filepath.ToSlash(filepath.Dir(file)), kind, data})
+			c.entries = append(c.entries, entry{file, "/" + slug, url, filepath.ToSlash(filepath.Dir(file)), kind, id, data})
 		}
 	}
 	for _, e := range c.entries {

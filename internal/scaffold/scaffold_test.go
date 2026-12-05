@@ -119,3 +119,39 @@ func TestEditKeepsOrderAndIndent(t *testing.T) {
 		t.Errorf("order or formatting lost:\n%s", got)
 	}
 }
+
+func TestPostTerms(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D"})
+	post := func(title string, create bool, terms ...Term) error {
+		_, err := Post(dir, PostOptions{Title: title, Collection: "blog", Date: day, Terms: terms, NewTerms: create})
+		return err
+	}
+	before := read(t, dir, "site.json")
+	if err := post("A", false, Term{"tag", "Git"}); err == nil {
+		t.Fatal("an undeclared term needs --new-terms")
+	}
+	if err := post("A", true, Term{"colour", "red"}); err == nil {
+		t.Fatal("an unknown taxonomy must be refused")
+	}
+	if read(t, dir, "site.json") != before {
+		t.Fatal("a refused post changed site.json")
+	}
+	if err := post("A", true, Term{"tag", "DevOps"}, Term{"category", "Product News"}); err != nil {
+		t.Fatal(err)
+	}
+	// Later posts reuse the term however it is typed.
+	if err := post("B", false, Term{"tag", "devops"}, Term{"tag", "DEVOPS"}); err != nil {
+		t.Fatal(err)
+	}
+	if err := post("C", true, Term{"tag", "devops!"}); err == nil {
+		t.Fatal("a second term with the same slug must be refused")
+	}
+	valid(t, dir)
+	site := read(t, dir, "site.json")
+	if strings.Count(site, "DevOps") != 1 || !strings.Contains(site, `"product-news": "Product News"`) {
+		t.Errorf("unexpected terms:\n%s", site)
+	}
+	if _, err := Page(dir, PageOptions{URL: "/blog/tag/devops/", Title: "T"}); err == nil {
+		t.Error("a term page URL is taken")
+	}
+}

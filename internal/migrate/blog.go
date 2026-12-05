@@ -16,6 +16,9 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/DevShedLabs/lwcli/internal/jsonfile"
+	"github.com/DevShedLabs/lwcli/internal/terms"
 )
 
 type person struct {
@@ -29,15 +32,15 @@ type image struct {
 }
 
 type article struct {
-	Title     string   `json:"title"`
-	Source    string   `json:"source"`
-	Subtitle  string   `json:"subtitle,omitempty"`
-	Summary   string   `json:"summary,omitempty"`
-	Author    *person  `json:"author,omitempty"`
-	Published string   `json:"published,omitempty"`
-	Image     *image   `json:"image,omitempty"`
-	Category  string   `json:"category,omitempty"`
-	Topics    []string `json:"topics,omitempty"`
+	Title     string  `json:"title"`
+	Source    string  `json:"source"`
+	Subtitle  string  `json:"subtitle,omitempty"`
+	Summary   string  `json:"summary,omitempty"`
+	Author    *person `json:"author,omitempty"`
+	Published string  `json:"published,omitempty"`
+	Image     *image  `json:"image,omitempty"`
+
+	Terms map[string][]string `json:"terms,omitempty"`
 }
 
 // Report describes what a migration did and what is left for a person.
@@ -73,6 +76,15 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	}
 	if err := json.Unmarshal(raw, &cfg); err != nil {
 		return nil, fmt.Errorf("site.json: %w", err)
+	}
+	siteRaw := raw
+	config, err := jsonfile.Parse(siteRaw)
+	if err != nil {
+		return nil, fmt.Errorf("site.json: %w", err)
+	}
+	original, err := config.Format(siteRaw)
+	if err != nil {
+		return nil, err
 	}
 	col, ok := cfg.Collections[collection]
 	if !ok || col.Path == "" || !filepath.IsLocal(filepath.FromSlash(col.Index)) {
@@ -128,7 +140,7 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 
 		a := article{
 			Title: e.text("title"), Source: target, Subtitle: e.text("subtitle"),
-			Summary: e.text("summary"), Category: e.text("category"),
+			Summary: e.text("summary"),
 		}
 		if name := e.text("author"); name != "" && (cfg.Author == nil || cfg.Author.Name != name) {
 			a.Author = &person{name}
@@ -143,9 +155,26 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 				report.note("%s: published %s but the file is in articles/%s; location kept", slug, a.Published, path.Dir(rest))
 			}
 		}
-		for _, tag := range e.list("tags") {
-			if !slices.Contains(a.Topics, tag) {
-				a.Topics = append(a.Topics, tag)
+		for _, t := range append([][2]string{{"category", e.text("category")}}, pairs("tag", e.list("tags"))...) {
+			name, value := t[0], strings.TrimSpace(t[1])
+			if value == "" {
+				continue
+			}
+			term, label, _, err := terms.Use(config, name, value, true)
+			if err == nil {
+				err = terms.Allow(config, collection, name)
+			}
+			if err != nil {
+				return nil, fmt.Errorf("%s: %w", slug, err)
+			}
+			if label != value {
+				report.note("%s: %s %q uses the existing term %q", slug, name, value, label)
+			}
+			if a.Terms == nil {
+				a.Terms = map[string][]string{}
+			}
+			if !slices.Contains(a.Terms[name], term) {
+				a.Terms[name] = append(a.Terms[name], term)
 			}
 		}
 		if img := e.text("org_image"); img != "" {
@@ -207,17 +236,29 @@ func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 		}
 		seen[o.rel] = true
 	}
-	if err := write(site, outputs, dryRun); err != nil {
+	updated, err := config.Format(siteRaw)
+	if err != nil {
+		return nil, err
+	}
+	if bytes.Equal(updated, original) {
+		updated = nil // no new terms
+	}
+	if err := write(site, outputs, updated, dryRun); err != nil {
 		return nil, err
 	}
 	for _, o := range outputs {
 		report.Written = append(report.Written, o.rel)
 	}
+	if updated != nil {
+		report.Written = append(report.Written, "site.json")
+	}
 	sort.Strings(report.Written)
 	return report, nil
 }
 
-func write(site string, outputs []output, dryRun bool) error {
+// write creates the new files, after replacing site.json if config is given. Terms
+// go first: an unused term is harmless, an undeclared one is not.
+func write(site string, outputs []output, config []byte, dryRun bool) error {
 	dst, err := os.OpenRoot(site)
 	if err != nil {
 		return err
@@ -233,6 +274,15 @@ func write(site string, outputs []output, dryRun bool) error {
 	}
 	if dryRun {
 		return nil
+	}
+	if config != nil {
+		if err := dst.WriteFile("site.json.tmp", config, 0o644); err != nil {
+			return err
+		}
+		if err := dst.Rename("site.json.tmp", "site.json"); err != nil {
+			dst.Remove("site.json.tmp")
+			return err
+		}
 	}
 	for _, o := range outputs {
 		if err := dst.MkdirAll(path.Dir(o.rel), 0o755); err != nil {
@@ -328,6 +378,14 @@ func encode(v any, prefix string) (string, error) {
 		return "", err
 	}
 	return strings.TrimRight(b.String(), "\n"), nil
+}
+
+func pairs(taxonomy string, values []string) [][2]string {
+	var out [][2]string
+	for _, v := range values {
+		out = append(out, [2]string{taxonomy, v})
+	}
+	return out
 }
 
 type legacy map[string]any

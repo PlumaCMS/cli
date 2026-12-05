@@ -12,10 +12,13 @@ import (
 	"path"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
+	"github.com/DevShedLabs/lwcli/internal/jsonfile"
 	"github.com/DevShedLabs/lwcli/internal/spec"
+	"github.com/DevShedLabs/lwcli/internal/terms"
 	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
@@ -40,9 +43,15 @@ type person struct {
 }
 
 type collection struct {
-	Path  string `json:"path"`
-	Title string `json:"title"`
-	Index string `json:"index"`
+	Path       string   `json:"path"`
+	Title      string   `json:"title"`
+	Index      string   `json:"index"`
+	Taxonomies []string `json:"taxonomies,omitempty"`
+}
+
+type taxonomy struct {
+	Title string            `json:"title"`
+	Terms map[string]string `json:"terms"`
 }
 
 type entry struct {
@@ -51,6 +60,8 @@ type entry struct {
 	Description string `json:"description,omitempty"`
 	Published   string `json:"published,omitempty"`
 	Draft       bool   `json:"draft,omitempty"`
+
+	Terms map[string][]string `json:"terms,omitempty"`
 }
 
 type newFile struct {
@@ -89,7 +100,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		return nil, err
 	}
 
-	site := newObject()
+	site := jsonfile.New()
 	fields := []struct {
 		key   string
 		value any
@@ -104,18 +115,19 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"icons", []map[string]string{{"src": "/assets/favicon.svg"}}},
 		{"styles", []string{"/assets/theme/tokens.css", "/assets/theme/theme.css"}},
 		{"navigation", []link{{"/"}, {"/blog/"}}},
-		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json"}}},
+		{"taxonomies", map[string]taxonomy{"category": {"Categories", map[string]string{}}, "tag": {"Tags", map[string]string{}}}},
+		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json", []string{"category", "tag"}}}},
 		{"pages", map[string]entry{"/": {Title: "Home", Source: "content/pages/home.html"}}},
 	}
 	for _, f := range fields {
 		if f.key == "author" && o.Author == "" {
 			continue
 		}
-		if err := site.put(f.key, f.value); err != nil {
+		if err := site.Put(f.key, f.value); err != nil {
 			return nil, err
 		}
 	}
-	config, err := site.format(nil)
+	config, err := site.Format(nil)
 	if err != nil {
 		return nil, err
 	}
@@ -183,33 +195,38 @@ func Page(dir string, o PageOptions) ([]string, error) {
 	if err := s.free(url); err != nil {
 		return nil, err
 	}
-	pages, err := s.site.child("pages")
+	pages, err := s.site.Child("pages")
 	if err != nil {
 		return nil, err
 	}
 	source := "content/pages/" + trimmed + ".html"
-	if err := pages.put(url, entry{Title: o.Title, Source: source, Description: o.Description, Draft: o.Draft}); err != nil {
+	if err := pages.Put(url, entry{Title: o.Title, Source: source, Description: o.Description, Draft: o.Draft}); err != nil {
 		return nil, err
 	}
-	if err := s.site.put("pages", pages); err != nil {
+	if err := s.site.Put("pages", pages); err != nil {
 		return nil, err
 	}
 	if o.Nav {
 		var nav []json.RawMessage
-		if raw, ok := s.site.values["navigation"]; ok {
+		if raw, ok := s.site.Values["navigation"]; ok {
 			if err := json.Unmarshal(raw, &nav); err != nil {
 				return nil, fmt.Errorf("navigation: %w", err)
 			}
 		}
-		item, err := marshal(link{url})
+		item, err := jsonfile.Marshal(link{url})
 		if err != nil {
 			return nil, err
 		}
-		if err := s.site.put("navigation", append(nav, item)); err != nil {
+		if err := s.site.Put("navigation", append(nav, item)); err != nil {
 			return nil, err
 		}
 	}
 	return s.add(newFile{source, []byte("<p>Write this page here.</p>\n")}, "site.json", s.site, s.raw)
+}
+
+// Term names a taxonomy term, by slug or label.
+type Term struct {
+	Taxonomy, Value string
 }
 
 // PostOptions describes a new article.
@@ -217,6 +234,8 @@ type PostOptions struct {
 	Title, Slug, Collection string
 	Draft                   bool
 	Date                    time.Time
+	Terms                   []Term
+	NewTerms                bool // declare terms that site.json lacks
 }
 
 // Post adds an article to a collection of the site in dir.
@@ -225,7 +244,7 @@ func Post(dir string, o PostOptions) ([]string, error) {
 		return nil, errors.New("a post needs a title")
 	}
 	if o.Slug == "" {
-		o.Slug = Slug(o.Title)
+		o.Slug = terms.Slug(o.Title)
 	}
 	if !segment.MatchString(o.Slug) {
 		return nil, fmt.Errorf("slug %q must be lower-case words joined by hyphens; set one with --slug", o.Slug)
@@ -249,13 +268,13 @@ func Post(dir string, o PostOptions) ([]string, error) {
 	if err != nil {
 		return nil, err
 	}
-	index, err := parseObject(raw)
+	index, err := jsonfile.Parse(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", col.Index, err)
 	}
 	if o.Date.IsZero() {
 		var name string
-		if raw, ok := s.site.values["timezone"]; ok {
+		if raw, ok := s.site.Values["timezone"]; ok {
 			if err := json.Unmarshal(raw, &name); err != nil {
 				return nil, fmt.Errorf("timezone: %w", err)
 			}
@@ -267,23 +286,49 @@ func Post(dir string, o PostOptions) ([]string, error) {
 		o.Date = time.Now().In(loc)
 	}
 	source := o.Date.Format("2006/01/") + o.Slug + ".html"
-	if err := index.put(o.Slug, entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft}); err != nil {
+	used := map[string][]string{}
+	declared := false
+	for _, t := range o.Terms {
+		if !slices.Contains(col.Taxonomies, t.Taxonomy) {
+			return nil, fmt.Errorf("collection %s does not use the taxonomy %q", o.Collection, t.Taxonomy)
+		}
+		slug, _, added, err := terms.Use(s.site, t.Taxonomy, t.Value, o.NewTerms)
+		if err != nil {
+			return nil, err
+		}
+		declared = declared || added
+		if !slices.Contains(used[t.Taxonomy], slug) {
+			used[t.Taxonomy] = append(used[t.Taxonomy], slug)
+		}
+	}
+	if err := index.Put(o.Slug, entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft, Terms: used}); err != nil {
 		return nil, err
 	}
 	body := newFile{path.Join(path.Dir(col.Index), source), []byte("<p>Write this post here.</p>\n")}
-	return s.add(body, col.Index, index, raw)
-}
-
-// Slug turns a title into a URL slug. Characters outside a-z and 0-9 separate words.
-func Slug(title string) string {
-	title = strings.NewReplacer("'", "", "’", "").Replace(strings.ToLower(title))
-	return strings.Trim(regexp.MustCompile(`[^a-z0-9]+`).ReplaceAllString(title, "-"), "-")
+	if _, err := s.root.Lstat(body.rel); !errors.Is(err, fs.ErrNotExist) {
+		return nil, fmt.Errorf("%s already exists", body.rel)
+	}
+	// Terms are declared first: an unused term is harmless, an undeclared one is not.
+	if declared {
+		data, err := s.site.Format(s.raw)
+		if err != nil {
+			return nil, err
+		}
+		if err := s.rewrite("site.json", data); err != nil {
+			return nil, err
+		}
+	}
+	files, err := s.add(body, col.Index, index, raw)
+	if err == nil && declared {
+		files = append(files, "site.json")
+	}
+	return files, err
 }
 
 type existing struct {
 	root        *os.Root
 	raw         []byte
-	site        *object
+	site        *jsonfile.Object
 	collections map[string]collection
 }
 
@@ -294,10 +339,10 @@ func open(dir string) (*existing, error) {
 	}
 	s := &existing{root: root}
 	if s.raw, err = root.ReadFile("site.json"); err == nil {
-		s.site, err = parseObject(s.raw)
+		s.site, err = jsonfile.Parse(s.raw)
 	}
 	if err == nil {
-		if raw, ok := s.site.values["collections"]; ok {
+		if raw, ok := s.site.Values["collections"]; ok {
 			err = json.Unmarshal(raw, &s.collections)
 		}
 	}
@@ -312,16 +357,35 @@ func open(dir string) (*existing, error) {
 func (s *existing) free(url string) error {
 	want := strings.TrimRight(url, "/")
 	taken := func(u string) bool { return strings.TrimRight(u, "/") == want }
-	pages, err := s.site.child("pages")
+	pages, err := s.site.Child("pages")
 	if err != nil {
 		return err
 	}
-	for _, u := range pages.keys {
+	for _, u := range pages.Keys {
 		if taken(u) {
 			return fmt.Errorf("%s is already a page", url)
 		}
 	}
+	taxonomies, err := s.site.Child("taxonomies")
+	if err != nil {
+		return err
+	}
 	for id, c := range s.collections {
+		for _, name := range c.Taxonomies {
+			t, err := taxonomies.Child(name)
+			if err != nil {
+				return err
+			}
+			declared, err := t.Child("terms")
+			if err != nil {
+				return err
+			}
+			for _, term := range declared.Keys {
+				if taken(strings.TrimRight(c.Path, "/") + "/" + name + "/" + term) {
+					return fmt.Errorf("%s is a term page of the %s collection", url, id)
+				}
+			}
+		}
 		if taken(c.Path) {
 			return fmt.Errorf("%s is already the %s collection", url, id)
 		}
@@ -329,11 +393,11 @@ func (s *existing) free(url string) error {
 		if err != nil {
 			return fmt.Errorf("collection %s: %w", id, err)
 		}
-		index, err := parseObject(raw)
+		index, err := jsonfile.Parse(raw)
 		if err != nil {
 			return fmt.Errorf("%s: %w", c.Index, err)
 		}
-		for _, slug := range index.keys {
+		for _, slug := range index.Keys {
 			if taken(strings.TrimRight(c.Path, "/") + "/" + slug) {
 				return fmt.Errorf("%s is already an article in %s", url, id)
 			}
@@ -343,26 +407,32 @@ func (s *existing) free(url string) error {
 }
 
 // add writes a new body and then lists it, so one is never left without the other.
-func (s *existing) add(body newFile, listing string, o *object, previous []byte) ([]string, error) {
-	data, err := o.format(previous)
+func (s *existing) add(body newFile, listing string, o *jsonfile.Object, previous []byte) ([]string, error) {
+	data, err := o.Format(previous)
 	if err != nil {
 		return nil, err
 	}
 	if err := create(s.root, body); err != nil {
 		return nil, err
 	}
-	temp := listing + ".tmp"
-	err = create(s.root, newFile{temp, data})
-	if err == nil {
-		if err = s.root.Rename(temp, listing); err != nil {
-			s.root.Remove(temp)
-		}
-	}
-	if err != nil {
+	if err := s.rewrite(listing, data); err != nil {
 		s.root.Remove(body.rel)
 		return nil, err
 	}
 	return []string{body.rel, listing}, nil
+}
+
+// rewrite replaces an existing file in one step.
+func (s *existing) rewrite(name string, data []byte) error {
+	temp := name + ".tmp"
+	if err := create(s.root, newFile{temp, data}); err != nil {
+		return err
+	}
+	if err := s.root.Rename(temp, name); err != nil {
+		s.root.Remove(temp)
+		return err
+	}
+	return nil
 }
 
 // create writes a file that must not exist yet.

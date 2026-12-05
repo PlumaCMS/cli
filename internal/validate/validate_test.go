@@ -100,6 +100,11 @@ func TestViolations(t *testing.T) {
 		{"redirect to nowhere", "site.json", sub(site, `"name":"S"`, `"redirects":{"/old":"/gone"},"name":"S"`), "SOT-5", "not defined"},
 		{"redirect chain", "site.json", sub(site, `"name":"S"`, `"redirects":{"/a":"/b","/b":"/"},"name":"S"`), "RED-3", "another redirect"},
 		{"redirect off scheme", "site.json", sub(site, `"name":"S"`, `"redirects":{"/a":"//evil.example"},"name":"S"`), "schema", "pattern"},
+		{"undeclared term", "content/blog/index.json", sub(index, `"title"`, `"terms":{"tag":["nope"]},"title"`), "TAX-3", "does not use"},
+		{"unknown taxonomy", "site.json", sub(site, `"title":"Blog"`, `"taxonomies":["tag"],"title":"Blog"`), "TAX-2", "not defined"},
+		{"repeated label", "site.json", sub(site, `"name":"S"`, `"taxonomies":{"tag":{"title":"T","terms":{"a":"Go","b":"go"}}},"name":"S"`), "TAX-1", "twice"},
+		{"terms on a page", "site.json", sub(site, `"title":"Home"`, `"terms":{"tag":["a"]},"title":"Home"`), "TAX-4", "pages"},
+		{"old category field", "content/blog/index.json", sub(index, `"title"`, `"category":"X","title"`), "schema", "category"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
@@ -135,4 +140,35 @@ func TestSymlinkOutsideSite(t *testing.T) {
 		}
 	}
 	t.Fatal("symlink escape not reported")
+}
+
+func TestTermPages(t *testing.T) {
+	dir := fixture(t)
+	tagged := strings.Replace(site, `"name":"S"`, `"taxonomies":{"tag":{"title":"Tags","terms":{"git":"Git","unused":"Unused"}}},"name":"S"`, 1)
+	tagged = strings.Replace(tagged, `"title":"Blog"`, `"taxonomies":["tag"],"title":"Blog"`, 1)
+	tagged = strings.Replace(tagged, `{"href":"/"}`, `{"href":"/blog/tag/git/"}`, 1)
+	write(t, dir, "site.json", tagged)
+	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title"`, `"terms":{"tag":["git"]},"title"`, 1))
+	if f := check(t, dir); len(f) != 0 {
+		t.Fatalf("unexpected findings: %+v", f)
+	}
+	l, _, err := Public(dir, now)
+	if err != nil || l == nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, u := range l.URLs {
+		got = append(got, u.Path+" "+u.Modified)
+	}
+	all := strings.Join(got, "|")
+	if !strings.Contains(all, "/blog/tag/git/ 2026-01-01") || strings.Contains(all, "unused") {
+		t.Errorf("unexpected URLs: %s", all)
+	}
+	write(t, dir, "site.json", strings.Replace(tagged, "/blog/tag/git/", "/blog/tag/unused/", 1))
+	for _, f := range check(t, dir) {
+		if f.Rule == "SOT-5" {
+			return
+		}
+	}
+	t.Error("linking a term with no articles must fail")
 }
