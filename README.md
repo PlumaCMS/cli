@@ -13,6 +13,22 @@ make check                 # validates the spec's example site
 make build SPEC=/path/to/LWCMS
 ```
 
+## Quick start
+
+```bash
+make install                              # puts lw in your Go bin directory
+lw engine add /path/to/LWCMS-PHP          # once
+lw create site my-site --name "My Site" --description "What it is."
+lw link my-site http://localhost/my-site/public/
+```
+
+## Engines
+
+`lw` has no engine of its own. `serve <site> [port]`, `link <site> <url>` and
+`build <site> <output>` are run by an engine you register, described by its `lw-engine.json`.
+With several registered, pick one: `lw --lang=php build my-site my-deploy`. `build` validates
+first. Registering an engine lets `lw` run its commands, so add only engines you trust.
+
 ## Create
 
 ```bash

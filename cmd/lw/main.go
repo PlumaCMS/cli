@@ -6,6 +6,7 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"strings"
 	"time"
 
 	"github.com/DevShedLabs/lwcli/internal/migrate"
@@ -13,6 +14,10 @@ import (
 )
 
 const usage = `Usage:
+  lw engine add <engine directory> | lw engine list
+  lw [--lang=php] serve <site> [port]
+  lw [--lang=php] link <site> <url>
+  lw [--lang=php] build <site> <output>
   lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft]
@@ -22,6 +27,7 @@ const usage = `Usage:
 
 create makes a new site, page or collection article.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
+serve, link and build are run by a registered engine; --lang picks one if there are several.
 validate checks a site against the LW CMS specification.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
 Exit status: 0 passed, 1 validation failed, 2 could not run.
@@ -30,6 +36,20 @@ Exit status: 0 passed, 1 validation failed, 2 could not run.
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, out, errOut io.Writer) int {
+	lang, args := takeLang(args)
+	if len(args) >= 1 {
+		switch args[0] {
+		case "serve", "link", "build":
+			return runEngine(lang, args[0], args[1:], out, errOut)
+		}
+	}
+	if lang != "" {
+		fmt.Fprintln(errOut, "lw: --lang applies only to serve, link and build")
+		return 2
+	}
+	if len(args) >= 1 && args[0] == "engine" {
+		return manageEngines(args[1:], out, errOut)
+	}
 	if len(args) >= 1 && args[0] == "create" {
 		return create(args[1:], out, errOut)
 	}
@@ -127,4 +147,17 @@ func migrateBlog(args []string, out, errOut io.Writer) int {
 		fmt.Fprintf(out, "note: %s\n", n)
 	}
 	return 0
+}
+
+// takeLang removes a leading --lang flag.
+func takeLang(args []string) (string, []string) {
+	if len(args) > 0 {
+		if v, ok := strings.CutPrefix(args[0], "--lang="); ok {
+			return v, args[1:]
+		}
+		if args[0] == "--lang" && len(args) > 1 {
+			return args[1], args[2:]
+		}
+	}
+	return "", args
 }

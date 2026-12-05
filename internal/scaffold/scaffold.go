@@ -15,6 +15,7 @@ import (
 	"strings"
 	"time"
 
+	"github.com/DevShedLabs/lwcli/internal/spec"
 	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
@@ -22,8 +23,6 @@ import (
 //
 //go:embed all:starter
 var starter embed.FS
-
-const specVersion = "0.1"
 
 var segment = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
@@ -95,7 +94,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		key   string
 		value any
 	}{
-		{"specVersion", specVersion},
+		{"specVersion", spec.Version},
 		{"name", o.Name},
 		{"description", o.Description},
 		{"url", o.URL},

@@ -1,6 +1,6 @@
 SPEC ?= ../LWCMS
 
-.PHONY: schemas build test check
+.PHONY: schemas build install test check
 
 schemas:
 	mkdir -p internal/spec/schemas
@@ -16,6 +16,9 @@ build: schemas
 
 test: schemas
 	LW_SPEC=$(abspath $(SPEC)) go test ./...
+
+install: schemas
+	go install ./cmd/lw
 
 check: build
 	./lw validate $(SPEC)/examples/basic

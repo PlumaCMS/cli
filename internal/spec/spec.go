@@ -13,18 +13,21 @@ import (
 //go:embed all:schemas
 var files embed.FS
 
+// Version is the specification version this tool implements.
+const Version = "0.1"
+
 const base = "https://lwcms.invalid/"
 
 // Schemas are the compiled documents a site is validated against.
 type Schemas struct {
-	Site, Index *jsonschema.Schema
+	Site, Index, Engine *jsonschema.Schema
 }
 
 // Load compiles the embedded schemas.
 func Load() (*Schemas, error) {
 	c := jsonschema.NewCompiler()
 	c.AssertFormat()
-	for _, name := range []string{"site", "page", "index"} {
+	for _, name := range []string{"site", "page", "index", "engine"} {
 		file := name + ".schema.json"
 		raw, err := files.ReadFile("schemas/" + file)
 		if err != nil {
@@ -46,5 +49,9 @@ func Load() (*Schemas, error) {
 	if err != nil {
 		return nil, err
 	}
-	return &Schemas{Site: site, Index: index}, nil
+	engine, err := c.Compile(base + "engine.schema.json")
+	if err != nil {
+		return nil, err
+	}
+	return &Schemas{Site: site, Index: index, Engine: engine}, nil
 }
