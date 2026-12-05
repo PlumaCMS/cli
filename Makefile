@@ -6,6 +6,10 @@ schemas:
 	mkdir -p internal/spec/schemas
 	rm -f internal/spec/schemas/*.json
 	cp $(SPEC)/schemas/*.schema.json internal/spec/schemas/
+	rm -rf internal/scaffold/starter
+	mkdir -p internal/scaffold/starter/theme
+	cp $(SPEC)/examples/basic/public/assets/favicon.svg internal/scaffold/starter/
+	cp $(SPEC)/examples/basic/public/assets/theme/*.css internal/scaffold/starter/theme/
 
 build: schemas
 	go build -o lw ./cmd/lw

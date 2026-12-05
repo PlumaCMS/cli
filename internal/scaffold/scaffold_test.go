@@ -1,0 +1,121 @@
+package scaffold
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+
+	"github.com/DevShedLabs/lwcli/internal/validate"
+)
+
+var day = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
+
+func valid(t *testing.T, dir string) {
+	t.Helper()
+	f, err := validate.Site(dir, day)
+	if err != nil || len(f) != 0 {
+		t.Fatalf("not valid: %v %+v", err, f)
+	}
+}
+
+func read(t *testing.T, dir, name string) string {
+	t.Helper()
+	b, err := os.ReadFile(filepath.Join(dir, name))
+	if err != nil {
+		t.Fatal(err)
+	}
+	return string(b)
+}
+
+func newSite(t *testing.T, o SiteOptions) string {
+	t.Helper()
+	dir := filepath.Join(t.TempDir(), "site")
+	if _, err := Site(dir, o); err != nil {
+		t.Fatal(err)
+	}
+	return dir
+}
+
+// Everything the commands generate must pass validation.
+func TestCreatedSiteIsValid(t *testing.T) {
+	for _, author := range []string{"", "A"} {
+		dir := newSite(t, SiteOptions{Name: "N <&>", Description: "D <script>", URL: "https://example.com/sub", Author: author})
+		valid(t, dir)
+		if _, err := Page(dir, PageOptions{URL: "about", Title: "About", Nav: true}); err != nil {
+			t.Fatal(err)
+		}
+		if _, err := Page(dir, PageOptions{URL: "/docs/install/", Title: "Install", Description: "How", Draft: true}); err != nil {
+			t.Fatal(err)
+		}
+		for _, title := range []string{"Hello World", "What's Next?"} {
+			if _, err := Post(dir, PostOptions{Title: title, Collection: "blog", Date: day}); err != nil {
+				t.Fatal(err)
+			}
+		}
+		valid(t, dir)
+		index := read(t, dir, "content/blog/index.json")
+		if !strings.Contains(index, `"whats-next"`) || strings.Index(index, "hello-world") > strings.Index(index, "whats-next") {
+			t.Errorf("unexpected index:\n%s", index)
+		}
+	}
+}
+
+func TestRefusals(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D"})
+	if _, err := Post(dir, PostOptions{Title: "One", Collection: "blog", Date: day}); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, dir, "site.json")
+	for _, url := range []string{"/", "/blog/", "/blog/one", "../x", "/A/", "/a//b/", "/a/../b/"} {
+		if _, err := Page(dir, PageOptions{URL: url, Title: "T"}); err == nil {
+			t.Errorf("page %q should be refused", url)
+		}
+	}
+	for _, o := range []PostOptions{{Title: "One"}, {Title: "???"}, {Title: "T", Slug: "../x"}, {Title: "T", Collection: "no"}} {
+		if o.Collection == "" {
+			o.Collection = "blog"
+		}
+		o.Date = day
+		if _, err := Post(dir, o); err == nil {
+			t.Errorf("post %+v should be refused", o)
+		}
+	}
+	if read(t, dir, "site.json") != before {
+		t.Error("a refused command changed site.json")
+	}
+	if _, err := Site(dir, SiteOptions{Name: "N", Description: "D"}); err == nil {
+		t.Error("a non-empty directory must be refused")
+	}
+}
+
+func TestExistingBodyIsKept(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D"})
+	stray := filepath.Join(dir, "content/pages/about.html")
+	if err := os.WriteFile(stray, []byte("mine"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	before := read(t, dir, "site.json")
+	if _, err := Page(dir, PageOptions{URL: "/about/", Title: "About"}); err == nil {
+		t.Fatal("must not overwrite")
+	}
+	if read(t, dir, "content/pages/about.html") != "mine" || read(t, dir, "site.json") != before {
+		t.Error("files changed")
+	}
+}
+
+func TestEditKeepsOrderAndIndent(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D"})
+	custom := "{\n\t\"pages\": {},\n\t\"name\": \"N <b>\",\n\t\"zeta\": 1.50\n}\n"
+	if err := os.WriteFile(filepath.Join(dir, "site.json"), []byte(custom), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Page(dir, PageOptions{URL: "/a/", Title: "A"}); err != nil {
+		t.Fatal(err)
+	}
+	got := read(t, dir, "site.json")
+	if !strings.HasPrefix(got, "{\n\t\"pages\": {\n\t\t\"/a/\"") || !strings.Contains(got, "\"N <b>\",\n\t\"zeta\": 1.50") {
+		t.Errorf("order or formatting lost:\n%s", got)
+	}
+}

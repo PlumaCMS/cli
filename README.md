@@ -7,11 +7,25 @@ Command line tool for LW CMS. It works from the specification and depends on no 
 Needs Go and a checkout of the LWCMS specification project beside this one.
 
 ```bash
-make build                 # copies the schemas, builds ./lw
+make build                 # copies schemas and starter files, builds ./lw
 make test
 make check                 # validates the spec's example site
 make build SPEC=/path/to/LWCMS
 ```
+
+## Create
+
+```bash
+lw create site my-site --name "My Site" --description "What it is." --author "Your Name"
+cd my-site
+lw create page /about/ --title "About" --nav
+lw create post "Hello World"
+lw validate
+```
+
+New files are never written over existing ones, and a URL that is already in use is refused.
+Editing a JSON file keeps its key order and indentation; other spacing is normalized.
+The starter theme comes from the spec's example site.
 
 ## Use
 

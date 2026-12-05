@@ -1,0 +1,103 @@
+package main
+
+import (
+	"flag"
+	"fmt"
+	"io"
+	"time"
+
+	"github.com/DevShedLabs/lwcli/internal/scaffold"
+)
+
+// parseOne parses flags that may come before or after a single argument.
+func parseOne(flags *flag.FlagSet, args []string) (string, error) {
+	var found []string
+	for {
+		if err := flags.Parse(args); err != nil {
+			return "", err
+		}
+		if flags.NArg() == 0 {
+			break
+		}
+		found = append(found, flags.Arg(0))
+		args = flags.Args()[1:]
+	}
+	if len(found) != 1 {
+		err := fmt.Errorf("%s needs exactly one argument, got %d", flags.Name(), len(found))
+		fmt.Fprintln(flags.Output(), "lw:", err)
+		return "", err
+	}
+	return found[0], nil
+}
+
+func create(args []string, out, errOut io.Writer) int {
+	if len(args) == 0 {
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+	flags := flag.NewFlagSet("create "+args[0], flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	var run func(arg string) ([]string, string, error)
+
+	switch args[0] {
+	case "site":
+		var o scaffold.SiteOptions
+		flags.StringVar(&o.Name, "name", "", "site name (required)")
+		flags.StringVar(&o.Description, "description", "", "one sentence about the site (required)")
+		flags.StringVar(&o.URL, "url", "", "public URL (default http://localhost:8000/)")
+		flags.StringVar(&o.Language, "language", "", "language tag (default en-US)")
+		flags.StringVar(&o.Author, "author", "", "author name")
+		run = func(dir string) ([]string, string, error) {
+			files, err := scaffold.Site(dir, o)
+			return files, dir, err
+		}
+	case "page":
+		var o scaffold.PageOptions
+		site := flags.String("site", ".", "site directory")
+		flags.StringVar(&o.Title, "title", "", "page title (required)")
+		flags.StringVar(&o.Description, "description", "", "page description")
+		flags.BoolVar(&o.Nav, "nav", false, "add to the main navigation")
+		flags.BoolVar(&o.Draft, "draft", false, "keep the page private")
+		run = func(url string) ([]string, string, error) {
+			o.URL = url
+			files, err := scaffold.Page(*site, o)
+			return files, *site, err
+		}
+	case "post":
+		var o scaffold.PostOptions
+		site := flags.String("site", ".", "site directory")
+		flags.StringVar(&o.Slug, "slug", "", "URL slug (default from the title)")
+		flags.StringVar(&o.Collection, "collection", "blog", "collection id in site.json")
+		flags.BoolVar(&o.Draft, "draft", false, "keep the post private")
+		date := flags.String("date", "", "publication date, YYYY-MM-DD (default today)")
+		run = func(title string) ([]string, string, error) {
+			o.Title, o.Date = title, time.Now()
+			if *date != "" {
+				var err error
+				if o.Date, err = time.Parse("2006-01-02", *date); err != nil {
+					return nil, *site, fmt.Errorf("date %q is not YYYY-MM-DD", *date)
+				}
+			}
+			files, err := scaffold.Post(*site, o)
+			return files, *site, err
+		}
+	default:
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+
+	arg, err := parseOne(flags, args[1:])
+	if err != nil {
+		return 2
+	}
+	files, dir, err := run(arg)
+	if err != nil {
+		fmt.Fprintln(errOut, "lw:", err)
+		return 2
+	}
+	fmt.Fprintf(out, "in %s:\n", dir)
+	for _, f := range files {
+		fmt.Fprintf(out, "  %s\n", f)
+	}
+	return 0
+}
