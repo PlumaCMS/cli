@@ -2,6 +2,7 @@ package validate
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,6 +110,10 @@ func TestViolations(t *testing.T) {
 		{"order on a blog", "content/blog/index.json", sub(index, `"title"`, `"order":1,"title"`), "COL-2", "only docs"},
 		{"group on a blog", "site.json", sub(site, `"title":"Blog"`, `"groupBy":"tag","title":"Blog"`), "COL-3", "groupBy"},
 		{"paged docs", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","pageSize":2,"title":"Blog"`), "COL-7", "pageSize"},
+		{"secret by name", "site.json", sub(site, `"name":"S"`, `"extensions":{"smtpPassword":"x"},"name":"S"`), "SEC-1", "smtpPassword"},
+		{"secret by shape", "site.json", sub(site, `"name":"S"`, `"extensions":{"mail":"sk_live_abc123"},"name":"S"`), "SEC-1", "mail"},
+		{"public secrets", "public/.env", "A=1", "SEC-3", "public"},
+		{"public site.json", "public/site.json", "{}", "SEC-3", "public"},
 		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
 		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
@@ -186,5 +191,27 @@ func TestOneGroupPerArticle(t *testing.T) {
 	got := check(t, dir)
 	if len(got) != 1 || got[0].Rule != "COL-4" {
 		t.Fatalf("want only COL-4, got %+v", got)
+	}
+}
+
+func TestSecretsInGit(t *testing.T) {
+	if _, err := exec.LookPath("git"); err != nil {
+		t.Skip("git is not installed")
+	}
+	dir := fixture(t)
+	write(t, dir, "server.json", "{}")
+	git := func(args ...string) {
+		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
+			t.Fatalf("%v: %s", err, out)
+		}
+	}
+	git("init", "-q")
+	git("add", "site.json")
+	if f := check(t, dir); len(f) != 0 {
+		t.Fatalf("an untracked server.json and a tracked site.json are fine: %+v", f)
+	}
+	git("add", "server.json")
+	if f := check(t, dir); len(f) != 1 || f[0].Rule != "SEC-4" {
+		t.Fatalf("want SEC-4, got %+v", f)
 	}
 }

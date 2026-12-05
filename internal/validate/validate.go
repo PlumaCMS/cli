@@ -98,6 +98,7 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		c.checkAssets()
 		c.checkRedirects()
 		c.checkUnlisted()
+		c.checkSecrets()
 	}
 	sort.SliceStable(c.findings, func(i, j int) bool {
 		a, b := c.findings[i], c.findings[j]
