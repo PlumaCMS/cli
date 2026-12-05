@@ -8,18 +8,25 @@ import (
 	"os"
 	"time"
 
+	"github.com/DevShedLabs/lwcli/internal/migrate"
 	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
-const usage = `Usage: lw validate [--json] [directory]
+const usage = `Usage:
+  lw validate [--json] [directory]
+  lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
-Checks a site against the LW CMS specification.
-Exit status: 0 passed, 1 failed, 2 could not run.
+validate checks a site against the LW CMS specification.
+migrate blog converts a Blogger blog into a site's collection. The source is not changed.
+Exit status: 0 passed, 1 validation failed, 2 could not run.
 `
 
 func main() { os.Exit(run(os.Args[1:], os.Stdout, os.Stderr)) }
 
 func run(args []string, out, errOut io.Writer) int {
+	if len(args) >= 2 && args[0] == "migrate" && args[1] == "blog" {
+		return migrateBlog(args[2:], out, errOut)
+	}
 	if len(args) == 0 || args[0] != "validate" {
 		fmt.Fprint(errOut, usage)
 		return 2
@@ -74,6 +81,38 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	if failed > 0 {
 		return 1
+	}
+	return 0
+}
+
+func migrateBlog(args []string, out, errOut io.Writer) int {
+	flags := flag.NewFlagSet("migrate blog", flag.ContinueOnError)
+	flags.SetOutput(errOut)
+	from := flags.String("from", "", "Blogger blog directory, the one holding articles/")
+	to := flags.String("to", "", "LW CMS site directory, holding site.json")
+	collection := flags.String("collection", "blog", "collection id in site.json")
+	dryRun := flags.Bool("dry-run", false, "report without writing")
+	if err := flags.Parse(args); err != nil {
+		return 2
+	}
+	if *from == "" || *to == "" || flags.NArg() > 0 {
+		fmt.Fprint(errOut, usage)
+		return 2
+	}
+	report, err := migrate.Blog(*from, *to, *collection, *dryRun)
+	if err != nil {
+		fmt.Fprintln(errOut, "lw:", err)
+		return 2
+	}
+	verb := "wrote"
+	if *dryRun {
+		verb = "would write"
+	}
+	for _, f := range report.Written {
+		fmt.Fprintf(out, "%s %s\n", verb, f)
+	}
+	for _, n := range report.Notes {
+		fmt.Fprintf(out, "note: %s\n", n)
 	}
 	return 0
 }

@@ -21,6 +21,20 @@ lw validate [--json] [directory]
 
 Exit status: 0 passed, 1 failed, 2 could not run.
 
+### Migrate a Blogger blog
+
+```bash
+lw migrate blog --from path/to/public/blog --to path/to/site [--collection blog] [--dry-run]
+```
+
+The destination needs a `site.json` that defines the collection. The source is never changed,
+PHP is never executed and existing files are never overwritten.
+
+- Converts `articles/index.json` and each `.php` article to the LW CMS formats.
+- Turns `SITE_URL` and `BASE_URL` at the start of an attribute into root-relative links. This
+  assumes both point at the site root. Other PHP is left in place and reported.
+- Does not copy media, and does not write image `alt` text. Validation fails until you add it.
+
 ## What `validate` checks
 
 | Area | Checks |
