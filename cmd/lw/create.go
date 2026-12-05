@@ -4,9 +4,12 @@ import (
 	"flag"
 	"fmt"
 	"io"
+	"os"
+	"strings"
 	"time"
 
 	"github.com/DevShedLabs/lwcli/internal/scaffold"
+	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
 // parseOne parses flags that may come before or after a single argument.
@@ -30,6 +33,20 @@ func parseOne(flags *flag.FlagSet, args []string) (string, error) {
 	return found[0], nil
 }
 
+// localZone guesses this machine's IANA zone for a new site, falling back to UTC.
+func localZone() string {
+	name := os.Getenv("TZ")
+	if name == "" {
+		if target, err := os.Readlink("/etc/localtime"); err == nil {
+			_, name, _ = strings.Cut(target, "zoneinfo/")
+		}
+	}
+	if _, err := validate.Location(name); err != nil || name == "" {
+		return "UTC"
+	}
+	return name
+}
+
 func create(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 {
 		fmt.Fprint(errOut, usage)
@@ -47,6 +64,7 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.URL, "url", "", "public URL (default http://localhost:8000/)")
 		flags.StringVar(&o.Language, "language", "", "language tag (default en-US)")
 		flags.StringVar(&o.Author, "author", "", "author name")
+		flags.StringVar(&o.Timezone, "timezone", localZone(), "IANA time zone for publishing dates")
 		run = func(dir string) ([]string, string, error) {
 			files, err := scaffold.Site(dir, o)
 			return files, dir, err
@@ -71,7 +89,7 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.BoolVar(&o.Draft, "draft", false, "keep the post private")
 		date := flags.String("date", "", "publication date, YYYY-MM-DD (default today)")
 		run = func(title string) ([]string, string, error) {
-			o.Title, o.Date = title, time.Now()
+			o.Title = title
 			if *date != "" {
 				var err error
 				if o.Date, err = time.Parse("2006-01-02", *date); err != nil {

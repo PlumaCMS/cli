@@ -14,6 +14,8 @@ import (
 	"regexp"
 	"strings"
 	"time"
+
+	"github.com/DevShedLabs/lwcli/internal/validate"
 )
 
 // starter holds the spec's example assets, copied in by `make schemas`.
@@ -27,7 +29,7 @@ var segment = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // SiteOptions describes a new site.
 type SiteOptions struct {
-	Name, Description, URL, Language, Author string
+	Name, Description, URL, Language, Author, Timezone string
 }
 
 type link struct {
@@ -76,6 +78,12 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 	if !regexp.MustCompile(`^[a-z]{2,3}(-[A-Za-z0-9]{2,8})*$`).MatchString(o.Language) {
 		return nil, fmt.Errorf("language %q is not a language tag such as en-US", o.Language)
 	}
+	if o.Timezone == "" {
+		o.Timezone = "UTC"
+	}
+	if _, err := validate.Location(o.Timezone); err != nil {
+		return nil, err
+	}
 	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
 		return nil, fmt.Errorf("%s is not empty", dir)
 	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
@@ -92,6 +100,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"description", o.Description},
 		{"url", o.URL},
 		{"language", o.Language},
+		{"timezone", o.Timezone},
 		{"author", person{o.Author}},
 		{"icons", []map[string]string{{"src": "/assets/favicon.svg"}}},
 		{"styles", []string{"/assets/theme/tokens.css", "/assets/theme/theme.css"}},
@@ -244,6 +253,19 @@ func Post(dir string, o PostOptions) ([]string, error) {
 	index, err := parseObject(raw)
 	if err != nil {
 		return nil, fmt.Errorf("%s: %w", col.Index, err)
+	}
+	if o.Date.IsZero() {
+		var name string
+		if raw, ok := s.site.values["timezone"]; ok {
+			if err := json.Unmarshal(raw, &name); err != nil {
+				return nil, fmt.Errorf("timezone: %w", err)
+			}
+		}
+		loc, err := validate.Location(name)
+		if err != nil {
+			return nil, err
+		}
+		o.Date = time.Now().In(loc)
 	}
 	source := o.Date.Format("2006/01/") + o.Slug + ".html"
 	if err := index.put(o.Slug, entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft}); err != nil {

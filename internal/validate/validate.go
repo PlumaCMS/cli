@@ -57,6 +57,14 @@ type checker struct {
 
 // Site validates the site rooted at dir. The error is for failures to run at all.
 func Site(dir string, now time.Time) ([]Finding, error) {
+	c, err := inspect(dir, now)
+	if err != nil {
+		return nil, err
+	}
+	return c.findings, nil
+}
+
+func inspect(dir string, now time.Time) (*checker, error) {
 	schemas, err := spec.Load()
 	if err != nil {
 		return nil, err
@@ -69,10 +77,16 @@ func Site(dir string, now time.Time) ([]Finding, error) {
 		return nil, err
 	}
 	c := &checker{root: root, urls: map[string]string{}, titles: map[string]string{},
-		hidden: map[string]bool{}, sources: map[string]string{}, today: now.Format("2006-01-02")}
+		hidden: map[string]bool{}, sources: map[string]string{}}
 
 	c.site = c.load("site.json", schemas.Site)
 	if c.site != nil {
+		loc, err := Location(str(c.site, "timezone"))
+		if err != nil {
+			c.fail("site.json", "schema", "/timezone: %v", err)
+			loc = time.UTC
+		}
+		c.today = now.In(loc).Format("2006-01-02")
 		c.collect(schemas.Index)
 		c.checkEntries()
 		c.checkReferences()
@@ -86,7 +100,7 @@ func Site(dir string, now time.Time) ([]Finding, error) {
 		}
 		return a.Line < b.Line
 	})
-	return c.findings, nil
+	return c, nil
 }
 
 func (c *checker) add(sev, file string, line int, rule, format string, args ...any) {
