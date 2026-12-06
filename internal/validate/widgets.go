@@ -133,10 +133,11 @@ func (c *checker) checkWidgets() {
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
 		col := obj(collections, id)
-		for _, key := range []string{"sidebar", "articleSidebar", "after", "indexAfter"} {
-			c.sidebar("site.json", "/collections/"+id+"/"+key, str(col, key))
-			if _, set := col[key]; set && key != "sidebar" && str(col, "layout") == "docs" {
-				c.fail("site.json", "WID-6", "collection %s: a docs collection cannot set %s", id, key)
+		for i, v := range list(col, "areas") {
+			placement, _ := v.(object)
+			c.sidebar("site.json", fmt.Sprintf("/collections/%s/areas/%d/area", id, i), str(placement, "area"))
+			if str(col, "layout") == "docs" && str(placement, "position") == "below" {
+				c.fail("site.json", "WID-6", "collection %s: a docs collection shows its areas beside the content", id)
 			}
 		}
 	}
