@@ -190,3 +190,28 @@ func TestDocsEntries(t *testing.T) {
 		t.Error("a blog has no order")
 	}
 }
+
+func TestEngineSite(t *testing.T) {
+	dir := newSite(t, SiteOptions{Name: "My Site!", Description: "D", Engine: "php"})
+	manifest := read(t, dir, "composer.json")
+	for _, want := range []string{`"lw-site/my-site"`, `"lwcms/engine-php": "*"`, "git@github.com:DevShedLabs/lwcms-php.git"} {
+		if !strings.Contains(manifest, want) {
+			t.Errorf("composer.json lacks %q:\n%s", want, manifest)
+		}
+	}
+	entry := read(t, dir, "public/index.php")
+	if !strings.Contains(entry, "vendor/autoload.php") || !strings.Contains(entry, "Entry::run(dirname(__DIR__))") || strings.Contains(entry, "/Users/") {
+		t.Errorf("entry point:\n%s", entry)
+	}
+	if ignore := read(t, dir, ".gitignore"); !strings.Contains(ignore, "/vendor/") {
+		t.Errorf("vendor is not ignored:\n%s", ignore)
+	}
+	// Only the missing lock file is reported, until composer install has run.
+	found, err := validate.Site(dir, day)
+	if err != nil || len(found) != 1 || found[0].Rule != "DST-3" {
+		t.Errorf("findings: %+v %v", found, err)
+	}
+	if _, err := Site(filepath.Join(t.TempDir(), "x"), SiteOptions{Name: "N", Description: "D", Engine: "cobol"}); err == nil {
+		t.Error("an engine without a template must be refused")
+	}
+}

@@ -66,6 +66,7 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.Language, "language", "", "language tag (default en-US)")
 		flags.StringVar(&o.Author, "author", "", "author name")
 		flags.StringVar(&o.Timezone, "timezone", localZone(), "IANA time zone for publishing dates")
+		flags.StringVar(&o.Engine, "engine", "", "engine to deploy with, such as php: adds composer.json and an entry point")
 		run = func(dir string) ([]string, string, error) {
 			files, err := scaffold.Site(dir, o)
 			return files, dir, err

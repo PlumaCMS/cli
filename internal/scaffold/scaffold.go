@@ -37,6 +37,9 @@ var segment = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 // SiteOptions describes a new site.
 type SiteOptions struct {
 	Name, Description, URL, Language, Author, Timezone string
+	// Engine names the engine the site is deployed with ("php"), or is empty for
+	// content only. It adds the language's package manifest and entry point (DST-2).
+	Engine string
 }
 
 type link struct {
@@ -78,7 +81,7 @@ type newFile struct {
 }
 
 // ignored keeps secrets (SEC-4) and leftovers out of version control.
-const ignored = "# Secrets stay out of the repository.\n.env\n.env.*\n!.env.example\n\n*.tmp\n.DS_Store\n"
+const ignored = "# Secrets stay out of the repository.\n.env\n.env.*\n!.env.example\n\n# Installed dependencies are not committed; the lock file is.\n/vendor/\n/node_modules/\n\n*.tmp\n.DS_Store\n"
 
 const example = "# Copy to .env and fill in. Never commit .env.\n# LW_SITE_URL=http://localhost:8000/\n"
 
@@ -153,6 +156,13 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"content/blog/index.json", []byte("{}\n")},
 		{".gitignore", []byte(ignored)},
 		{".env.example", []byte(example)},
+	}
+	if o.Engine != "" {
+		extra, err := engineFiles(o)
+		if err != nil {
+			return nil, err
+		}
+		files = append(files, extra...)
 	}
 	err = fs.WalkDir(starter, "starter", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
@@ -501,4 +511,41 @@ func create(root *os.Root, f newFile) error {
 	}
 	_, err = h.Write(f.data)
 	return errors.Join(err, h.Close())
+}
+
+// engineRepo is where the PHP engine is fetched from until it is on Packagist.
+const engineRepo = "git@github.com:DevShedLabs/lwcms-php.git"
+
+var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
+
+// engineFiles are the files that deploy a site with an engine: the package manifest
+// naming it, and an entry point that loads it through the package manager.
+func engineFiles(o SiteOptions) ([]newFile, error) {
+	if o.Engine != "php" {
+		return nil, fmt.Errorf("there is no site template for the engine %q yet; only php", o.Engine)
+	}
+	slug := strings.Trim(nonSlug.ReplaceAllString(strings.ToLower(o.Name), "-"), "-")
+	if slug == "" {
+		slug = "site"
+	}
+	composer := fmt.Sprintf(`{
+  "name": "lw-site/%s",
+  "description": %q,
+  "type": "project",
+  "license": "proprietary",
+  "require": {
+    "php": "^8.3",
+    "lwcms/engine-php": "*"
+  },
+  "repositories": [
+    { "type": "vcs", "url": %q }
+  ],
+  "config": {
+    "optimize-autoloader": true,
+    "sort-packages": true
+  }
+}
+`, slug, o.Name, engineRepo)
+	index := "<?php\n\ndeclare(strict_types=1);\n\nrequire dirname(__DIR__) . '/vendor/autoload.php';\n\nLWCMS\\Engine\\Entry::run(dirname(__DIR__));\n"
+	return []newFile{{"composer.json", []byte(composer)}, {"public/index.php", []byte(index)}}, nil
 }
