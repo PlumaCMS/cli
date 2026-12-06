@@ -122,6 +122,9 @@ var settings = map[string]map[string]bool{
 }
 
 func (c *checker) checkWidgets() {
+	if source := str(obj(c.site, "footerOptions"), "extra"); source != "" {
+		c.fragment("site.json", "/footerOptions/extra", source, widgetUse)
+	}
 	for key, use := range map[string]string{"brand": brandUse, "extra": extraUse} {
 		if source := str(obj(c.site, "header"), key); source != "" {
 			c.fragment("site.json", "/header/"+key, source, use)

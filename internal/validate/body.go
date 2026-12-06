@@ -27,6 +27,9 @@ type reference struct {
 func checkBody(src []byte, hero bool) ([]issue, []reference) {
 	var issues []issue
 	var refs []reference
+	if bytes.Count(src, []byte("<lw-year")) != bytes.Count(src, []byte("<lw-year></lw-year>")) {
+		issues = append(issues, issue{1, "content", "write the year element exactly as <lw-year></lw-year>", false})
+	}
 	z := html.NewTokenizer(bytes.NewReader(src))
 	line, headed, titles := 1, false, 0
 	for {
@@ -65,7 +68,7 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 				}
 				headed = true
 			}
-			if strings.HasPrefix(t.Data, "lw-") {
+			if strings.HasPrefix(t.Data, "lw-") && (t.Data != "lw-year" || len(t.Attr) > 0) {
 				add("content", "unknown element <"+t.Data+">: no contract is defined for it")
 			}
 			hasAlt := false

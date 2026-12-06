@@ -290,3 +290,14 @@ func TestHeaderAndScripts(t *testing.T) {
 		}
 	}
 }
+
+func TestYearAndFooter(t *testing.T) {
+	for html, ok := range map[string]bool{`<p><lw-year></lw-year></p>`: true, `<lw-year/>`: false, `<lw-year x="1"></lw-year>`: false} {
+		dir := fixture(t)
+		write(t, dir, "site.json", strings.Replace(site, `"name":"S"`, `"footerOptions":{"extra":"content/end.html","class":"footer"},"name":"S"`, 1))
+		write(t, dir, "content/end.html", html)
+		if got := check(t, dir); (len(got) == 0) != ok {
+			t.Errorf("%s: %+v", html, got)
+		}
+	}
+}

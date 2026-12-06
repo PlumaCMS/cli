@@ -16,11 +16,11 @@ func TestSite(t *testing.T) {
 	files := map[string]string{
 		"config.php":                  "<?php define('KEY', 'TOPSECRET');",
 		"partials/header.php":         `<html><head><script src="/assets/js/old.js"></script><link href="https://fonts.googleapis.com/css2?family=A&amp;display=swap" rel="stylesheet"><link rel="stylesheet" href="<?php echo BASE_URL; ?>assets/css/style.css?v=1"><script src="https://other.example/x.js"></script></head><body>`,
-		"partials/nav.php":            `<nav class="nav top"><a class="nav-logo" href="<?= BASE_URL ?>">Logo</a><a href="<?= BASE_URL ?>">Home</a><a href="<?= BASE_URL ?>about/">Who</a><a href="<?= BASE_URL ?>gone/">Gone</a><a class="nav-cta" href="<?= BASE_URL ?>about/" aria-current="page">Join</a></nav>`,
+		"partials/nav.php":            `<nav class="nav top" id="nav"><a class="nav-logo" href="<?= BASE_URL ?>">Logo</a><ul class="links"><li><a class="l" href="<?= BASE_URL ?>">Home</a><a class="l" href="<?= BASE_URL ?>about/">Who</a><a class="l" href="<?= BASE_URL ?>gone/">Gone</a><a class="l x" href="<?= BASE_URL ?>#team">Team</a></ul><a class="mobile" href="<?= BASE_URL ?>about/">M</a><a class="nav-cta" href="<?= BASE_URL ?>about/" aria-current="page">Join</a></nav>`,
 		"partials/hero.php":           `<section class="hero"><h1>Big</h1></section>`,
 		"partials/cta.php":            `<section><h2>Call</h2></section>`,
 		"partials/outro.php":          `<section><h2>Last word</h2></section>`,
-		"partials/footer.php":         `<footer><p>&copy; <?php echo date('Y'); ?></p></footer></body></html>`,
+		"partials/footer.php":         `<footer class="foot"><p>&copy; <?php echo date('Y'); ?></p></footer><button id="up">Up</button><script src="/assets/js/old.js"></script></body></html>`,
 		"public/index.php":            "<?php\nrequire '../config.php';\n$page_title = 'Home';\n$meta_description = 'It\\'s mine';\ninclude BASE_PATH . '/partials/header.php';\ninclude BASE_PATH . '/partials/hero.php';\n?>\n<main><div>ticker<br></div>\n<section><h2>A</h2></section>\n<?php include BASE_PATH . '/partials/cta.php'; ?>\n</main>\n<?php include BASE_PATH . '/partials/outro.php';\ninclude BASE_PATH . '/partials/footer.php';",
 		"public/about/index.php":      "<?php $page_title = \"About\"; ?>\n<main><style>.a{}</style><h2>Us</h2><?php $k = 'TOPSECRET'; echo $k; ?></main>",
 		"public/assets/css/style.css": "body{}\n/* x */\n.nav {\n\tz-index: 2;\n\tposition: fixed;\n}",
@@ -57,7 +57,7 @@ func TestSite(t *testing.T) {
 		return nil
 	})
 	for _, want := range []string{"== content/heroes/home.html", "== content/widgets/footer.html", "== public/assets/pages/about.css",
-		`"/assets/css/style.css"`, `"It's mine"`, `"label": "Who"`, "<section>\n<div>ticker<br></div>\n</section>", "<h2>Call</h2>", "Layout only", `"fixed": true`, "== content/header/brand.html\n<span class=\"nav-logo\">Logo</span>", "<a class=\"nav-cta\" href=\"/about/\">Join</a>", "== public/assets/theme/layout.css", "\"/assets/js/old.js\",\n    \"/assets/js/custom.js\"", "position: fixed; top: 0", "> .article", "<h2>Last word</h2>", `"https://fonts.googleapis.com/css2?family=A&display=swap"`} {
+		`"/assets/css/style.css"`, `"It's mine"`, `"label": "Who"`, "<section>\n<div>ticker<br></div>\n</section>", "<h2>Call</h2>", "Layout only", `"fixed": true`, `"id": "nav"`, `"class": "nav top"`, `"/#team"`, `"linkClass": "l"`, `"menuClass": "links"`, "display: contents", "== content/header/brand.html\n<span class=\"nav-logo\">Logo</span>", "<a class=\"nav-cta\" href=\"/about/\">Join</a>", "== public/assets/theme/layout.css", "\"/assets/js/old.js\",\n    \"/assets/js/custom.js\"", "> .article", "<lw-year></lw-year>", `"class": "foot"`, `"extra": "content/footer/extra.html"`, `<button id="up">`, ".site-footer > .container", "<h2>Last word</h2>", `"https://fonts.googleapis.com/css2?family=A&display=swap"`} {
 		if !strings.Contains(all, want) || strings.Contains(all, "== public/assets/theme/theme.css") {
 			t.Errorf("missing %q in:%s", want, all)
 		}

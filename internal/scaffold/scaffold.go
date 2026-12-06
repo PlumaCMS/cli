@@ -123,6 +123,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"icons", []map[string]string{{"src": "/assets/favicon.svg"}}},
 		{"styles", []string{"/assets/theme/tokens.css", "/assets/theme/theme.css", "/assets/theme/custom.css"}},
 		{"scripts", []string{"/assets/js/custom.js"}},
+		{"footerOptions", map[string]any{"scrollTop": true}},
 		{"navigation", []link{{"/"}, {"/blog/"}}},
 		{"taxonomies", map[string]taxonomy{"category": {"Categories", map[string]string{}}, "tag": {"Tags", map[string]string{}}}},
 		{"collections", map[string]collection{"blog": {"/blog/", "Blog", "content/blog/index.json", []string{"category", "tag"}, ""}}},

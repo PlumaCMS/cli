@@ -227,8 +227,20 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	if fixed {
 		header["fixed"] = true
 	}
+	m.ownHooks(header)
+	end, err := m.footerParts()
+	if err != nil {
+		return err
+	}
 	if len(header) > 0 {
 		if err := config.Put("header", header); err != nil {
+			return err
+		}
+	}
+	// Only what the old footer had; the starter's own settings do not apply.
+	config.Delete("footerOptions")
+	if len(end) > 0 {
+		if err := config.Put("footerOptions", end); err != nil {
 			return err
 		}
 	}
@@ -237,8 +249,17 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	// place. It has its own name so that a theme update leaves it alone.
 	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
 		layout := structure
-		if fixed {
+		switch {
+		case header["class"] != nil:
+			layout += ownHeader
+		case fixed:
 			layout += overlay
+		}
+		if fixed {
+			layout += clearance
+		}
+		if end["class"] != nil {
+			layout += ".site-footer > .container { width: auto; }\n"
 		}
 		const name = "/assets/theme/layout.css"
 		if _, err := os.Stat(filepath.Join(m.work, "public", filepath.FromSlash(name))); err == nil {
@@ -337,7 +358,7 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .skip-link:focus { left: var(--space); top: var(--space); }
 .site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
 .site-brand { text-decoration: none; }
-.site-nav ul, .pagination ul { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
+:where(.site-nav ul, .pagination ul) { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
 [aria-current="page"] { font-weight: 700; }
 .article, .banner, .collection-item { padding-block: var(--space); }
 .with-sidebar { display: grid; gap: var(--space); }
@@ -351,8 +372,22 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 // overlay fixes the header the way the old one was, over the page, because the older
 // styles already leave room for it. It borrows the page's background.
 const overlay = `.site-header.fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background-color: inherit; }
-html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
+`
+
+// clearance keeps content and link targets out from under a fixed header.
+const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 .site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
+`
+
+// ownHeader lets the old classes lay out the header. Old menus hid themselves on
+// narrow screens behind a button that is not migrated, so there the links scroll.
+const ownHeader = `.site-header > .container { display: contents; }
+@media (max-width: 768px) {
+header.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; height: auto; row-gap: 0.5rem; padding-block: 0.75rem; background-color: inherit; }
+.site-header .site-nav { order: 1; width: 100%; overflow-x: auto; }
+.site-header .site-nav ul { display: flex; flex-wrap: nowrap; gap: 1.25rem; }
+.site-header .header-extra > * { display: inline-block; }
+}
 `
 
 var cssComment = regexp.MustCompile(`(?s)/\*.*?\*/`)
@@ -391,6 +426,7 @@ var layoutPartials = []string{"header", "nav", "meta", "head", "footer", "banner
 // expand resolves URL constants, inlines content partials and removes all other PHP.
 // It reports how many blocks of working PHP were removed.
 func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
+	src = yearEcho.ReplaceAll(src, []byte("<lw-year></lw-year>"))
 	src = urlEcho.ReplaceAll(src, []byte("${1}/"))
 	removed := 0
 	out := phpBlock.ReplaceAllFunc(src, func(block []byte) []byte {
@@ -747,6 +783,94 @@ func (m *siteMigration) headerParts(siteName string) (map[string]any, error) {
 	return parts, nil
 }
 
+var yearEcho = regexp.MustCompile(`<\?(?:php\s+echo|=)\s*date\(\s*["']Y["']\s*\)\s*;?\s*\?>`)
+
+var (
+	menuList  = regexp.MustCompile(`(?is)<ul\b[^>]*>`)
+	menuOpen  = regexp.MustCompile(`(?is)<(?:nav|header)\b[^>]*>`)
+	footerTag = regexp.MustCompile(`(?is)<footer\b[^>]*>`)
+	idValue   = regexp.MustCompile(`(?i)\sid\s*=\s*["']([A-Za-z][A-Za-z0-9_-]*)["']`)
+	className = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_-]*$`)
+)
+
+// classesOf lists the usable class names of an opening tag.
+func classesOf(tag []byte) []string {
+	found := classValue.FindSubmatch(tag)
+	if found == nil {
+		return nil
+	}
+	return slices.DeleteFunc(strings.Fields(string(found[1])), func(c string) bool { return !className.MatchString(c) })
+}
+
+// ownHooks keeps the classes and id of the old menu, so that the old styles and
+// scripts still find it.
+func (m *siteMigration) ownHooks(header map[string]any) {
+	data, err := m.old.ReadFile("partials/nav.php")
+	if err != nil {
+		return
+	}
+	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	set := func(key string, classes []string) {
+		if len(classes) > 0 {
+			header[key] = strings.Join(classes, " ")
+		}
+	}
+	if tag := menuOpen.Find(data); tag != nil {
+		set("class", classesOf(tag))
+		if id := idValue.FindSubmatch(tag); id != nil && string(id[1]) != "main" {
+			header["id"] = string(id[1])
+		}
+	}
+	set("menuClass", classesOf(menuList.Find(data)))
+	// Only classes that every menu link has.
+	var common []string
+	first := true
+	// The links of the menu list; a mobile menu beside it styles its own.
+	menu := data
+	if at := menuList.FindIndex(data); at != nil {
+		menu, _, _ = bytes.Cut(data[at[1]:], []byte("</ul>"))
+	}
+	for _, a := range anchor.FindAllSubmatch(menu, -1) {
+		opening := a[0][:bytes.IndexByte(a[0], '>')+1]
+		if brandClass.Match(opening) || actionClass.Match(opening) {
+			continue
+		}
+		classes := classesOf(opening)
+		if first {
+			common, first = classes, false
+			continue
+		}
+		common = slices.DeleteFunc(common, func(c string) bool { return !slices.Contains(classes, c) })
+	}
+	set("linkClass", common)
+}
+
+// footerParts keeps the old footer's classes and what followed it, such as a
+// button back to the top.
+func (m *siteMigration) footerParts() (map[string]any, error) {
+	parts := map[string]any{}
+	data, err := m.old.ReadFile("partials/footer.php")
+	if err != nil {
+		return parts, nil
+	}
+	out, _ := m.expand(data, 1)
+	if classes := classesOf(footerTag.Find(out)); len(classes) > 0 {
+		parts["class"] = strings.Join(classes, " ")
+	}
+	end := bytes.LastIndex(bytes.ToLower(out), []byte("</footer>"))
+	if end < 0 {
+		return parts, nil
+	}
+	rest := clean(commentOnly.ReplaceAll(pageEnd.ReplaceAll(out[end+len("</footer>"):], nil), nil))
+	rest = bytes.TrimSpace(bytes.ReplaceAll(rest, []byte("<!-- PHP removed by lw migrate -->"), nil))
+	if len(rest) == 0 {
+		return parts, nil
+	}
+	const name = "content/footer/extra.html"
+	parts["extra"] = name
+	return parts, m.save(name, append(rest, '\n'))
+}
+
 var brandClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*(logo|brand)`)
 
 type navLink struct {
@@ -761,7 +885,8 @@ func (m *siteMigration) navigation(hasBlog bool) []navLink {
 	data, _ := m.old.ReadFile("partials/nav.php")
 	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
 	for _, a := range anchor.FindAllSubmatch(data, -1) {
-		href := "/" + strings.Trim(string(a[1]), "/") + "/"
+		target, part, _ := strings.Cut(string(a[1]), "#")
+		href := "/" + strings.Trim(target, "/") + "/"
 		if href == "//" {
 			href = "/"
 		}
@@ -770,15 +895,24 @@ func (m *siteMigration) navigation(hasBlog bool) []navLink {
 		}
 		p := m.pages[href]
 		blog := hasBlog && href == "/blog/"
-		if !strings.HasPrefix(string(a[1]), "/") || seen[href] || p == nil && !blog {
+		full := href
+		if part != "" {
+			full += "#" + part
+		}
+		local := strings.HasPrefix(string(a[1]), "/") || strings.HasPrefix(string(a[1]), "#") && part != ""
+		if !local || seen[full] || p == nil && !blog {
 			continue
 		}
-		seen[href] = true
+		seen[full] = true
 		label := strings.Join(strings.Fields(html.UnescapeString(string(anyTag.ReplaceAll(a[2], nil)))), " ")
 		if blog && label == "Blog" || p != nil && label == p.Title {
 			label = ""
 		}
-		links = append(links, navLink{href, label})
+		if part != "" {
+			// A link to part of a page has no title to inherit.
+			label = strings.Join(strings.Fields(html.UnescapeString(string(anyTag.ReplaceAll(a[2], nil)))), " ")
+		}
+		links = append(links, navLink{full, label})
 	}
 	if len(links) > 0 {
 		return links
