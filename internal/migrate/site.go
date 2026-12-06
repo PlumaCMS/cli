@@ -246,11 +246,23 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			return err
 		}
 	}
+	// One icon font: the old blog used Material Icons next to the Symbols the pages use.
+	hasSymbols := slices.ContainsFunc(m.styles, func(s string) bool { return strings.Contains(s, "Material+Symbols+Outlined") })
+	if hasSymbols && !m.contentMentions("material-icons") {
+		before := len(m.styles)
+		m.styles = slices.DeleteFunc(m.styles, func(s string) bool { return strings.Contains(s, "family=Material+Icons") })
+		if len(m.styles) < before {
+			m.report.note("the Material Icons stylesheet was dropped: nothing uses it, and the blog's icons now come from Material Symbols")
+		}
+	}
 	// The old styles come after the base theme and before the owner's custom.css. They
 	// carry the site's look, so a layout file without colors takes the base theme's
 	// place. It has its own name so that a theme update leaves it alone.
 	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
 		layout := structure + menu
+		if hasSymbols {
+			layout += symbols
+		}
 		switch {
 		case header["class"] != nil:
 			layout += ownHeader
@@ -380,6 +392,11 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .article, .banner, .collection-item { padding-block: var(--space); }
 .with-sidebar { display: grid; gap: var(--space); }
 .pager { display: flex; justify-content: space-between; gap: var(--space); }
+.site-main { padding-bottom: var(--space); }
+.container > .section { padding-inline: 0; }
+.with-sidebar .section { padding-block: 0; }
+.widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.widget.terms ul { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 @media (min-width: 48rem) {
 .with-sidebar { grid-template-columns: 14rem minmax(0, 1fr); }
 .with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
@@ -408,6 +425,17 @@ header.site-header { display: flex; flex-wrap: wrap; align-items: center; justif
 .site-header .site-nav { order: 4; width: 100%; }
 .site-header .site-nav ul { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.5rem; }
 }
+`
+
+// symbols puts the icons the old blog had in its markup back, in the site's own
+// icon font, so only one icon font is loaded.
+const symbols = `.meta time::before, .meta span::before, .back a::before, .more a::after, .terms p::before { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 1.2em; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; vertical-align: -0.2em; margin-inline: 0 0.35em; }
+.meta time::before { content: "calendar_today"; }
+.meta span::before { content: "person"; }
+.back a::before { content: "arrow_back"; }
+.more a::after { content: "arrow_forward"; margin-inline: 0.35em 0; }
+.terms p[data-taxonomy="category"]::before { content: "label"; }
+.terms p[data-taxonomy="tag"]::before { content: "local_offer"; }
 `
 
 // menu is the button for narrow screens; the script is the base theme's.
@@ -1017,11 +1045,11 @@ var bloggerPairs = []struct{ old, now string }{
 	{".blog-content", ".collection"},
 	{".blog-posts", ".collection"},
 	{".blog-sidebar", ".sidebar"},
-	{".widget-list-item", ".widget li"},
-	{".widget-list", ".widget ul"},
+	{".widget-list-item", ".widget.recent li"},
+	{".widget-list", ".widget.recent ul"},
 	{".widget-title", ".widget h2"},
-	{".widget-tags", ".widget ul"},
-	{".widget-tag", ".widget li a"},
+	{".widget-tags", ".widget.terms ul"},
+	{".widget-tag", ".widget.terms li a"},
 	{".blog-widgets-grid", ".after .widgets"},
 	{".blog-widgets-row", ".after"},
 	{".page-item", ".pagination li"},
@@ -1084,4 +1112,18 @@ func (m *siteMigration) blogBanner(blog *jsonfile.Object) error {
 		return nil
 	}
 	return blog.Put("banner", banner)
+}
+
+// contentMentions reports whether any migrated page or fragment contains the text.
+func (m *siteMigration) contentMentions(text string) bool {
+	found := false
+	filepath.WalkDir(filepath.Join(m.work, "content"), func(p string, d fs.DirEntry, err error) error {
+		if err == nil && !d.IsDir() && !found {
+			if data, err := os.ReadFile(p); err == nil && bytes.Contains(data, []byte(text)) {
+				found = true
+			}
+		}
+		return nil
+	})
+	return found
 }
