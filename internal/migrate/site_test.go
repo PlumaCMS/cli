@@ -74,3 +74,23 @@ func TestSite(t *testing.T) {
 		t.Error("an existing site must not be written over")
 	}
 }
+
+func TestSiteWithEngine(t *testing.T) {
+	root := t.TempDir()
+	old, out := filepath.Join(root, "old"), filepath.Join(root, "new")
+	if err := os.MkdirAll(filepath.Join(old, "public"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(old, "public/index.php"), []byte("<?php $page_title = 'Home'; ?><main><h1>Hi</h1></main>"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Site(old, out, SiteOptions{Name: "N", Description: "D", URL: "https://example.com/", Language: "en", Timezone: "UTC", Engine: "php"}); err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"composer.json": "lwcms/engine-php", "public/index.php": "vendor/autoload.php"} {
+		data, err := os.ReadFile(filepath.Join(out, file))
+		if err != nil || !strings.Contains(string(data), want) {
+			t.Errorf("%s: %v\n%s", file, err, data)
+		}
+	}
+}

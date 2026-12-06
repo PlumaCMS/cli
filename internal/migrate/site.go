@@ -25,6 +25,7 @@ import (
 // out from the old site where that is possible without reading its configuration.
 type SiteOptions struct {
 	Name, Description, URL, Language, Timezone string
+	Engine                                     string // "php" adds composer.json and an entry point
 }
 
 // Site builds a new LW CMS site in output from the PHP site in from. The old site
@@ -161,7 +162,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 
 	empty := filepath.Join(m.work, "new")
 	if _, err := scaffold.Site(empty, scaffold.SiteOptions{Name: o.Name, Description: o.Description,
-		URL: o.URL, Language: o.Language, Timezone: o.Timezone}); err != nil {
+		URL: o.URL, Language: o.Language, Timezone: o.Timezone, Engine: o.Engine}); err != nil {
 		return err
 	}
 	// Keep the scaffold's theme and settings; its sample content is not wanted.

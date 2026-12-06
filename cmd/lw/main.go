@@ -24,7 +24,7 @@ const usage = `Usage:
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
-  lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone]
+  lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
 create makes a new site, page or collection article.

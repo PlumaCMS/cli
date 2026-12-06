@@ -23,6 +23,7 @@ func migrateSite(args []string, out, errOut io.Writer) int {
 	flags.StringVar(&o.URL, "url", "", "public URL (default: from the old sitemap)")
 	flags.StringVar(&o.Language, "language", "", "language tag (default en-US)")
 	flags.StringVar(&o.Timezone, "timezone", localZone(), "IANA time zone")
+	flags.StringVar(&o.Engine, "engine", "", "engine to deploy with, such as php: adds composer.json and an entry point")
 	from, err := parseOne(flags, args)
 	if err != nil || output == "" {
 		fmt.Fprint(errOut, usage)
