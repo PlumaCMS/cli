@@ -199,7 +199,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(blog.Put("redirectQuery", "article"), m.blogBanner(blog), blog.Put("sidebar", "blog-sidebar"), blog.Put("after", "blog-after"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
+		if err := errors.Join(blog.Put("redirectQuery", "article"), m.blogBanner(blog), blog.Put("sidebar", "blog-sidebar"), blog.Put("after", "blog-after"), blog.Put("indexAfter", "blog-after"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
 			return err
 		}
 	} else {
@@ -323,7 +323,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		}
 		widgets["blog-after"] = []map[string]any{
 			{"type": "recent", "title": "Recent Posts", "collection": "blog", "count": 5},
-			{"type": "terms", "title": "Categories", "collection": "blog", "taxonomy": "category"},
+			{"type": "terms", "title": "Categories", "collection": "blog", "taxonomy": "category", "showCounts": true},
 			{"type": "terms", "title": "Tags", "collection": "blog", "taxonomy": "tag"},
 		}
 	}
@@ -382,7 +382,7 @@ var (
 // sets no colors or type. It loads first, so an older rule for the same class wins,
 // while its class selectors still hold against an older element reset.
 const structure = `/* Layout only: this site's look comes from its earlier stylesheets. */
-.container { width: min(100% - 2 * var(--space), 68rem); margin-inline: auto; }
+.container { width: min(100% - 2 * clamp(1.5rem, 6vw, 8rem), 120rem); margin-inline: auto; }
 .skip-link { position: absolute; left: -999rem; }
 .skip-link:focus { left: var(--space); top: var(--space); }
 .site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
@@ -396,7 +396,6 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .container > .section { padding-inline: 0; }
 .with-sidebar .section { padding-block: 0; }
 .widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.widget.terms ul { display: flex; flex-wrap: wrap; gap: 0.5rem; margin: 0; padding: 0; list-style: none; }
 @media (min-width: 48rem) {
 .with-sidebar { grid-template-columns: 14rem minmax(0, 1fr); }
 .with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
@@ -1045,11 +1044,18 @@ var bloggerPairs = []struct{ old, now string }{
 	{".blog-content", ".collection"},
 	{".blog-posts", ".collection"},
 	{".blog-sidebar", ".sidebar"},
-	{".widget-list-item", ".widget.recent li"},
-	{".widget-list", ".widget.recent ul"},
+	{".widget-list-item", `:is(.widget.recent, .widget.term-list[data-taxonomy="category"]) li`},
+	{".widget-list", `:is(.widget.recent, .widget.term-list[data-taxonomy="category"]) ul`},
 	{".widget-title", ".widget h2"},
-	{".widget-tags", ".widget.terms ul"},
-	{".widget-tag", ".widget.terms li a"},
+	{".widget-count", ".widget .count"},
+	{".widget-categories", `.widget.term-list[data-taxonomy="category"]`},
+	{".widget-tag-cloud", `.widget.term-list[data-taxonomy="tag"]`},
+	{".widget-tags", `.widget.term-list[data-taxonomy="tag"] ul`},
+	{".widget-tag", `.widget.term-list[data-taxonomy="tag"] li a`},
+	{".banner-title", ".banner h1"},
+	{".banner-subtitle", ".banner .subtitle"},
+	{".banner-bg", ".banner::before"},
+	{".banner-grid", ".banner::before"},
 	{".blog-widgets-grid", ".after .widgets"},
 	{".blog-widgets-row", ".after"},
 	{".page-item", ".pagination li"},
@@ -1071,7 +1077,7 @@ var (
 // engine's markup has its own class names (CLASS-SPEC.md), so without this the
 // old blog styles would match nothing.
 func bloggerClasses(css []byte) []byte {
-	return selectorPrelude.ReplaceAllFunc(css, func(prelude []byte) []byte {
+	out := selectorPrelude.ReplaceAllFunc(css, func(prelude []byte) []byte {
 		text := string(prelude)
 		if strings.HasPrefix(strings.TrimSpace(text), "@") {
 			return prelude
@@ -1081,6 +1087,12 @@ func bloggerClasses(css []byte) []byte {
 		}
 		return []byte(text)
 	})
+	if bytes.Contains(css, []byte(".banner-bg")) || bytes.Contains(css, []byte(".banner-grid")) {
+		// The old banner's decoration was two empty elements. It is now the banner's
+		// ::before, kept behind the heading.
+		out = append(out, "\n.banner { isolation: isolate; }\n.banner::before { content: \"\"; z-index: -1; }\n"...)
+	}
+	return out
 }
 
 var (
