@@ -115,11 +115,13 @@ type page struct {
 }
 
 type siteMigration struct {
-	old    *os.Root
-	work   string
-	report *Report
-	pages  map[string]*page // by URL
-	order  []string
+	oldBlog bool   // the old site had the blog component, so its CSS names the old blog classes
+	metaURL string // the origin named by a page's $meta_url, when there is no sitemap
+	old     *os.Root
+	work    string
+	report  *Report
+	pages   map[string]*page // by URL
+	order   []string
 
 	styles, scripts []string // used by every page
 }
@@ -137,18 +139,19 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		o.Name = folder
 		m.report.note("the site name is the folder name %q; set name in site.json", folder)
 	}
+	hasBlog := false
+	if _, err := m.old.Stat("public/blog/articles/index.json"); err == nil {
+		hasBlog = true
+		m.oldBlog = true
+	}
+	if err := m.findPages(o.Name); err != nil {
+		return err
+	}
 	if o.URL == "" {
 		o.URL = m.publicURL()
 	}
 	if o.URL == "" {
 		m.report.note("no public URL was found; set url in site.json")
-	}
-	hasBlog := false
-	if _, err := m.old.Stat("public/blog/articles/index.json"); err == nil {
-		hasBlog = true
-	}
-	if err := m.findPages(o.Name); err != nil {
-		return err
 	}
 	if o.Description == "" {
 		if home := m.pages["/"]; home != nil {
@@ -355,18 +358,16 @@ var location = regexp.MustCompile(`<loc>\s*(https?://[^/<\s]+)`)
 
 // publicURL takes the origin from the old sitemap.
 func (m *siteMigration) publicURL() string {
-	data, err := m.old.ReadFile("public/sitemap.xml")
-	if err != nil {
-		return ""
+	if data, err := m.old.ReadFile("public/sitemap.xml"); err == nil {
+		if found := location.FindSubmatch(data); found != nil {
+			return string(found[1]) + "/"
+		}
 	}
-	if found := location.FindSubmatch(data); found != nil {
-		return string(found[1]) + "/"
-	}
-	return ""
+	return m.metaURL
 }
 
 var (
-	literal      = regexp.MustCompile(`\$(page_title|page_subtitle|page_description|meta_description)\s*=\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\$]|\\.)*)")\s*;`)
+	literal      = regexp.MustCompile(`\$(page_title|page_subtitle|page_description|meta_description|meta_title|meta_url)\s*=\s*(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\$]|\\.)*)")\s*;`)
 	include      = regexp.MustCompile(`(?:include|require)(?:_once)?\b[^;]*?['"]/?partials/([A-Za-z0-9_/-]+)\.php['"]\s*\)?\s*;`)
 	mainElement  = regexp.MustCompile(`(?is)<main\b[^>]*>(.*)</main>`)
 	pageEnd      = regexp.MustCompile(`(?i)</(body|html)\s*>`)
@@ -577,6 +578,12 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		p.Desc = vars["page_description"]
 	}
 	if p.Title == "" {
+		p.Title = vars["meta_title"]
+	}
+	if found := location.FindSubmatch([]byte("<loc>" + vars["meta_url"])); found != nil && m.metaURL == "" {
+		m.metaURL = string(found[1]) + "/"
+	}
+	if p.Title == "" {
 		p.Title = strings.ToUpper(path.Base(slug)[:1]) + strings.ReplaceAll(path.Base(slug)[1:], "-", " ")
 		m.report.note("%s: no title found; using %q", address, p.Title)
 	}
@@ -615,6 +622,16 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		}
 	}
 	body = clean(body)
+	// Without a <main>, a first section that holds the page's h1 is its hero.
+	if p.Hero == "" {
+		if first, rest := firstSection(body); first != nil && bytes.Contains(first, []byte("<h1")) {
+			p.Hero = "content/heroes/" + slug + ".html"
+			if err := m.save(p.Hero, first); err != nil {
+				return err
+			}
+			body = rest
+		}
+	}
 	if bytes.Contains(commentOnly.ReplaceAll(body, nil), []byte("<h1")) {
 		m.report.note("%s: the body has an h1; the page already gets one, so remove it or move it into a hero", address)
 	}
@@ -736,7 +753,12 @@ func (m *siteMigration) copyAssets() error {
 			return err
 		}
 		if strings.EqualFold(path.Ext(p), ".css") {
-			if mapped := bloggerClasses(data); !bytes.Equal(mapped, data) {
+			if mapped := m.shellSelectors(data); !bytes.Equal(mapped, data) {
+				m.report.note("%s styled the old header's inner wrapper or footer id; those selectors now name the standard header container and footer", p)
+				data = mapped
+			}
+			// Only a site that had the old blog component styled its classes.
+			if mapped := bloggerClasses(data); m.oldBlog && !bytes.Equal(mapped, data) {
 				m.report.note("%s styled the old blog's classes; its selectors were rewritten to the standard ones", p)
 				data = mapped
 			}
@@ -1140,4 +1162,62 @@ func (m *siteMigration) contentMentions(text string) bool {
 		return nil
 	})
 	return found
+}
+
+var sectionTag = regexp.MustCompile(`(?i)<(/?)section\b[^>]*>`)
+
+// firstSection splits off the section a body starts with, counting nested sections.
+// It returns nil when the body does not start with one.
+func firstSection(body []byte) (first, rest []byte) {
+	depth := 0
+	start := -1
+	for _, tag := range sectionTag.FindAllSubmatchIndex(body, -1) {
+		if start < 0 {
+			if len(bytes.TrimSpace(commentOnly.ReplaceAll(body[:tag[0]], nil))) > 0 || tag[2] != tag[3] {
+				return nil, body
+			}
+			start = tag[0]
+		}
+		if tag[2] == tag[3] {
+			depth++
+		} else if depth--; depth == 0 {
+			return bytes.TrimSpace(body[start:tag[1]]), bytes.TrimSpace(append(append([]byte{}, body[:start]...), body[tag[1]:]...))
+		}
+	}
+	return nil, body
+}
+
+var (
+	navWrapper = regexp.MustCompile(`(?is)<nav\b[^>]*>\s*(?:<!--.*?-->\s*)*<div\b[^>]*\sclass\s*=\s*["']([A-Za-z][A-Za-z0-9_-]*)`)
+	footerID   = regexp.MustCompile(`(?is)<footer\b[^>]*\sid\s*=\s*["']([A-Za-z][A-Za-z0-9_-]*)`)
+)
+
+// shellSelectors points the old styles of the header's inner wrapper and of the
+// footer's id at the elements the engine renders in their place: the header's
+// container and the site footer. The old markup's own wrapper does not exist now.
+func (m *siteMigration) shellSelectors(css []byte) []byte {
+	now := map[string]string{}
+	if nav, err := m.old.ReadFile("partials/nav.php"); err == nil {
+		if found := navWrapper.FindSubmatch(nav); found != nil {
+			now["."+string(found[1])] = ".site-header > .container"
+		}
+	}
+	if footer, err := m.old.ReadFile("partials/footer.php"); err == nil {
+		if found := footerID.FindSubmatch(footer); found != nil {
+			now["#"+string(found[1])] = ".site-footer"
+		}
+	}
+	if len(now) == 0 {
+		return css
+	}
+	return selectorPrelude.ReplaceAllFunc(css, func(prelude []byte) []byte {
+		text := string(prelude)
+		if strings.HasPrefix(strings.TrimSpace(text), "@") {
+			return prelude
+		}
+		for old, replacement := range now {
+			text = regexp.MustCompile(regexp.QuoteMeta(old)+`([^A-Za-z0-9_-]|$)`).ReplaceAllString(text, replacement+"${1}")
+		}
+		return []byte(text)
+	})
 }
