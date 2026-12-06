@@ -199,7 +199,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(blog.Put("redirectQuery", "article"), blog.Put("sidebar", "blog-sidebar"), blog.Put("after", "blog-after"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
+		if err := errors.Join(blog.Put("redirectQuery", "article"), m.blogBanner(blog), blog.Put("sidebar", "blog-sidebar"), blog.Put("after", "blog-after"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
 			return err
 		}
 	} else {
@@ -1053,4 +1053,35 @@ func bloggerClasses(css []byte) []byte {
 		}
 		return []byte(text)
 	})
+}
+
+var (
+	blogHeading  = regexp.MustCompile(`(?is)<header\b[^>]*>\s*<h1[^>]*>([^<?]*)</h1>\s*(?:<p[^>]*>([^<?]*)</p>)?`)
+	collapseText = regexp.MustCompile(`\s+`)
+)
+
+// blogBanner keeps the heading and lead of the old blog index, when they were plain text.
+func (m *siteMigration) blogBanner(blog *jsonfile.Object) error {
+	data, err := m.old.ReadFile("partials/blog-index.php")
+	if err != nil {
+		return nil
+	}
+	found := blogHeading.FindSubmatch(data)
+	if found == nil {
+		return nil
+	}
+	text := func(b []byte) string {
+		return strings.TrimSpace(collapseText.ReplaceAllString(html.UnescapeString(string(b)), " "))
+	}
+	banner := map[string]string{}
+	if title := text(found[1]); title != "" && title != "Blog" {
+		banner["title"] = title
+	}
+	if lead := text(found[2]); lead != "" {
+		banner["subtitle"] = lead
+	}
+	if len(banner) == 0 {
+		return nil
+	}
+	return blog.Put("banner", banner)
 }
