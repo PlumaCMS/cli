@@ -216,7 +216,9 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		return err
 	}
 	// The old scripts come before the owner's custom.js.
-	if err := config.Put("scripts", append(slices.Clone(m.scripts), scripts...)); err != nil {
+	// The theme's own scripts come first, then the old ones, then the owner's custom.js.
+	own := slices.IndexFunc(scripts, func(s string) bool { return strings.HasSuffix(s, "/custom.js") })
+	if err := config.Put("scripts", slices.Concat(scripts[:own], m.scripts, scripts[own:])); err != nil {
 		return err
 	}
 	fixed := m.fixedHeader()
@@ -248,7 +250,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	// carry the site's look, so a layout file without colors takes the base theme's
 	// place. It has its own name so that a theme update leaves it alone.
 	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
-		layout := structure
+		layout := structure + menu
 		switch {
 		case header["class"] != nil:
 			layout += ownHeader
@@ -384,9 +386,21 @@ const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 const ownHeader = `.site-header > .container { display: contents; }
 @media (max-width: 768px) {
 header.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; height: auto; row-gap: 0.5rem; padding-block: 0.75rem; background-color: inherit; }
-.site-header .site-nav { order: 1; width: 100%; overflow-x: auto; }
-.site-header .site-nav ul { display: flex; flex-wrap: nowrap; gap: 1.25rem; }
+.site-header .site-brand { order: 1; }
+.site-header .header-extra { order: 2; margin-left: auto; }
 .site-header .header-extra > * { display: inline-block; }
+.site-header .menu-button { order: 3; }
+.site-header .site-nav { order: 4; width: 100%; }
+.site-header .site-nav ul { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.5rem; }
+}
+`
+
+// menu is the button for narrow screens; the script is the base theme's.
+const menu = `.menu-button { display: none; padding: 0.4rem 0.8rem; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+@media (max-width: 768px) {
+.has-menu .menu-button { display: inline-flex; }
+.has-menu .site-nav { display: none; }
+.has-menu .site-nav.open { display: block; }
 }
 `
 
@@ -677,6 +691,12 @@ func (m *siteMigration) copyAssets() error {
 		if err != nil {
 			return err
 		}
+		if strings.EqualFold(path.Ext(p), ".css") {
+			if mapped := bloggerClasses(data); !bytes.Equal(mapped, data) {
+				m.report.note("%s styled the old blog's classes; its selectors were rewritten to the standard ones", p)
+				data = mapped
+			}
+		}
 		return m.save(p, data)
 	})
 	if err != nil {
@@ -945,4 +965,70 @@ func (m *siteMigration) footer() (bool, error) {
 		m.report.note("footer: PHP was removed; check content/widgets/footer.html")
 	}
 	return true, m.save("content/widgets/footer.html", clean(found[1]))
+}
+
+// bloggerClass pairs a class of the old Blogger component with the standard
+// selector that matches the same part of the engine's markup. Longer ones first.
+var bloggerPairs = []struct{ old, now string }{
+	{".blog-pagination .page-item.active .page-link", ".pagination a[aria-current]"},
+	{".blog-pagination .page-item.disabled .page-link", ".pagination a.disabled"},
+	{".page-item.active .page-link", ".pagination a[aria-current]"},
+	{".page-item.disabled .page-link", ".pagination a.disabled"},
+	{".blog-pagination .pagination", ".pagination ul"},
+	{".blog-pagination .page-item", ".pagination li"},
+	{".blog-pagination .page-link", ".pagination a"},
+	{".post-header h2", ":is(.article-header h1, .collection-item h2)"},
+	{".blog-pagination", ".pagination"},
+	{".excerpt-post-title", ".collection-item h2"},
+	{".excerpt-post-inner", ".collection-item"},
+	{".excerpt-post", ".collection-item"},
+	{".post-header", ".article-header"},
+	{".post-subtitle", ".subtitle"},
+	{".post-title", ".article-header h1"},
+	{".post-link", ".collection-item h2 a"},
+	{".post-meta-item", ".meta span"},
+	{".post-meta", ".meta"},
+	{".post-excerpt", ".collection-item > p:not(.meta)"},
+	{".post-content", ".article-body"},
+	{".post-footer", ".terms"},
+	{".post-category", ".terms p"},
+	{".post-tags", ".terms p"},
+	{".category-link", ".terms a"},
+	{".post-tag", ".terms a"},
+	{".blog-article", ".article"},
+	{".blog-layout", ".with-sidebar"},
+	{".blog-wrap", ".with-sidebar"},
+	{".blog-grid", ".with-sidebar"},
+	{".blog-content", ".collection"},
+	{".blog-posts", ".collection"},
+	{".blog-sidebar", ".sidebar"},
+	{".page-item", ".pagination li"},
+	{".page-link", ".pagination a"},
+}
+
+var (
+	selectorPrelude = regexp.MustCompile(`[^{}]+\{`)
+	bloggerRules    = func() []*regexp.Regexp {
+		var rules []*regexp.Regexp
+		for _, c := range bloggerPairs {
+			rules = append(rules, regexp.MustCompile(regexp.QuoteMeta(c.old)+`([^A-Za-z0-9_-]|$)`))
+		}
+		return rules
+	}()
+)
+
+// bloggerClasses rewrites the selectors that name the old blog's classes. The
+// engine's markup has its own class names (CLASS-SPEC.md), so without this the
+// old blog styles would match nothing.
+func bloggerClasses(css []byte) []byte {
+	return selectorPrelude.ReplaceAllFunc(css, func(prelude []byte) []byte {
+		text := string(prelude)
+		if strings.HasPrefix(strings.TrimSpace(text), "@") {
+			return prelude
+		}
+		for i, rule := range bloggerRules {
+			text = rule.ReplaceAllString(text, strings.ReplaceAll(bloggerPairs[i].now, "$", "$$")+"${1}")
+		}
+		return []byte(text)
+	})
 }

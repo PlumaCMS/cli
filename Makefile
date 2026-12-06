@@ -10,7 +10,7 @@ schemas:
 	mkdir -p internal/scaffold/starter/theme internal/scaffold/starter/js
 	cp $(SPEC)/examples/basic/public/assets/js/custom.js internal/scaffold/starter/js/
 	cp $(SPEC)/examples/basic/public/assets/favicon.svg internal/scaffold/starter/
-	cp $(SPEC)/examples/basic/public/assets/theme/*.css internal/scaffold/starter/theme/
+	cp $(SPEC)/examples/basic/public/assets/theme/*.css $(SPEC)/examples/basic/public/assets/theme/*.js internal/scaffold/starter/theme/
 
 build: schemas
 	go build -o lw ./cmd/lw

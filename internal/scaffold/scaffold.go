@@ -27,6 +27,11 @@ import (
 //go:embed all:starter
 var starter embed.FS
 
+// StarterFile returns a file of the base theme, such as "theme/menu.js".
+func StarterFile(name string) ([]byte, error) {
+	return starter.ReadFile("starter/" + name)
+}
+
 var segment = regexp.MustCompile(`^[a-z0-9]+(-[a-z0-9]+)*$`)
 
 // SiteOptions describes a new site.
@@ -122,7 +127,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"author", person{o.Author}},
 		{"icons", []map[string]string{{"src": "/assets/favicon.svg"}}},
 		{"styles", []string{"/assets/theme/tokens.css", "/assets/theme/theme.css", "/assets/theme/custom.css"}},
-		{"scripts", []string{"/assets/js/custom.js"}},
+		{"scripts", []string{"/assets/theme/menu.js", "/assets/js/custom.js"}},
 		{"footerOptions", map[string]any{"scrollTop": true}},
 		{"navigation", []link{{"/"}, {"/blog/"}}},
 		{"taxonomies", map[string]taxonomy{"category": {"Categories", map[string]string{}}, "tag": {"Tags", map[string]string{}}}},
