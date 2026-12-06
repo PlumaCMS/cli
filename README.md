@@ -89,6 +89,7 @@ Creates a new site and leaves the old one untouched. It expects `public/` and, i
 - a heading block before `<main>` as the page's hero, and the old footer as a footer widget
 - the Blogger blog, if there is one
 - the old logo and action link as header fragments, and whether the menu was fixed in place
+- the old blog's sidebar and below-post widgets as widget areas (recent posts, topics), and its CSS classes mapped to the standard ones
 - the classes and id of the old menu and footer, links to page sections, what followed the footer
   (such as a back-to-top button) and the current year
 - `public/assets/`, the old layout's stylesheets (including web fonts from other sites) and local

@@ -53,6 +53,9 @@ func (c *checker) defineTerms() {
 func (c *checker) checkTaxonomies() {
 	collections, taxonomies := obj(c.site, "collections"), obj(c.site, "taxonomies")
 	for _, name := range keys(taxonomies) {
+		if name == "page" {
+			c.fail("site.json", "COL-8", "taxonomy page: the id page is reserved for page numbers")
+		}
 		declared := obj(obj(taxonomies, name), "terms")
 		var seen []string
 		for _, term := range keys(declared) {

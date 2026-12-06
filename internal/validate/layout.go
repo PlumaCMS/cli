@@ -1,5 +1,10 @@
 package validate
 
+import (
+	"path"
+	"strings"
+)
+
 // checkLayouts applies COLLECTION-SPEC.md.
 func (c *checker) checkLayouts() {
 	collections := obj(c.site, "collections")
@@ -14,6 +19,9 @@ func (c *checker) checkLayouts() {
 		}
 	}
 	for _, e := range c.entries {
+		if path.Base(strings.TrimRight(e.url, "/")) == "page" {
+			c.fail(e.file, "COL-8", "%s: the slug page is reserved for page numbers", e.at)
+		}
 		col := obj(collections, e.collection)
 		docs := str(col, "layout") == "docs"
 		_, ordered := e.data["order"]

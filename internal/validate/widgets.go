@@ -132,7 +132,13 @@ func (c *checker) checkWidgets() {
 	}
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
-		c.sidebar("site.json", "/collections/"+id+"/sidebar", str(obj(collections, id), "sidebar"))
+		col := obj(collections, id)
+		for _, key := range []string{"sidebar", "articleSidebar", "after"} {
+			c.sidebar("site.json", "/collections/"+id+"/"+key, str(col, key))
+			if _, set := col[key]; set && key != "sidebar" && str(col, "layout") == "docs" {
+				c.fail("site.json", "WID-6", "collection %s: a docs collection cannot set %s", id, key)
+			}
+		}
 	}
 	areas := obj(c.site, "widgets")
 	for _, area := range keys(areas) {

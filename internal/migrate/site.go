@@ -199,7 +199,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(blog.Put("redirectQuery", "article"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
+		if err := errors.Join(blog.Put("redirectQuery", "article"), blog.Put("sidebar", "blog-sidebar"), blog.Put("after", "blog-after"), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
 			return err
 		}
 	} else {
@@ -299,8 +299,23 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	if err != nil {
 		return err
 	}
+	widgets := map[string]any{}
 	if footer {
-		widgets := map[string]any{"footer": []map[string]string{{"type": "html", "source": "content/widgets/footer.html"}}}
+		widgets["footer"] = []map[string]string{{"type": "html", "source": "content/widgets/footer.html"}}
+	}
+	if hasBlog {
+		// The old blog had a sidebar on its index and a row of widgets below each post.
+		widgets["blog-sidebar"] = []map[string]any{
+			{"type": "recent", "title": "Recent Posts", "collection": "blog", "count": 5},
+			{"type": "terms", "title": "Topics", "collection": "blog", "taxonomy": "tag"},
+		}
+		widgets["blog-after"] = []map[string]any{
+			{"type": "recent", "title": "Recent Posts", "collection": "blog", "count": 5},
+			{"type": "terms", "title": "Categories", "collection": "blog", "taxonomy": "category"},
+			{"type": "terms", "title": "Tags", "collection": "blog", "taxonomy": "tag"},
+		}
+	}
+	if len(widgets) > 0 {
 		if err := config.Put("widgets", widgets); err != nil {
 			return err
 		}
@@ -1002,6 +1017,13 @@ var bloggerPairs = []struct{ old, now string }{
 	{".blog-content", ".collection"},
 	{".blog-posts", ".collection"},
 	{".blog-sidebar", ".sidebar"},
+	{".widget-list-item", ".widget li"},
+	{".widget-list", ".widget ul"},
+	{".widget-title", ".widget h2"},
+	{".widget-tags", ".widget ul"},
+	{".widget-tag", ".widget li a"},
+	{".blog-widgets-grid", ".after .widgets"},
+	{".blog-widgets-row", ".after"},
 	{".page-item", ".pagination li"},
 	{".page-link", ".pagination a"},
 }
