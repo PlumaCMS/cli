@@ -215,3 +215,21 @@ func TestEngineSite(t *testing.T) {
 		t.Error("an engine without a template must be refused")
 	}
 }
+
+func TestEngineRulesMatchTheEngine(t *testing.T) {
+	ours, err := engines.ReadFile("engines/php/htaccess")
+	if err != nil {
+		t.Fatal(err)
+	}
+	theirs, err := os.ReadFile("../../../LWCMS-PHP/templates/htaccess")
+	if err != nil {
+		t.Skip("the PHP engine is not next to this repository")
+	}
+	if string(ours) != string(theirs) {
+		t.Error("engines/php/htaccess differs from LWCMS-PHP/templates/htaccess; copy the engine's file here")
+	}
+	dir := newSite(t, SiteOptions{Name: "N", Description: "D", Engine: "php"})
+	if rules := read(t, dir, "public/.htaccess"); !strings.Contains(rules, "RewriteRule ^ index.php [L]") {
+		t.Errorf("public/.htaccess:\n%s", rules)
+	}
+}

@@ -514,6 +514,13 @@ func create(root *os.Root, f newFile) error {
 	return errors.Join(err, h.Close())
 }
 
+// engines holds the files that deploy a site with an engine and that no package supplies:
+// the Apache rules that send every URL that is not a file to the entry point. A test keeps
+// the PHP copy equal to the engine's own template.
+//
+//go:embed all:engines
+var engines embed.FS
+
 // engineRepo is where the PHP engine is fetched from until it is on Packagist.
 const engineRepo = "git@github.com:DevShedLabs/lwcms-php.git"
 
@@ -548,5 +555,10 @@ func engineFiles(o SiteOptions) ([]newFile, error) {
 }
 `, slug, o.Name, engineRepo)
 	index := "<?php\n\ndeclare(strict_types=1);\n\nrequire dirname(__DIR__) . '/vendor/autoload.php';\n\nLWCMS\\Engine\\Entry::run(dirname(__DIR__));\n"
-	return []newFile{{"composer.json", []byte(composer)}, {"public/index.php", []byte(index)}}, nil
+	rules, err := engines.ReadFile("engines/php/htaccess")
+	if err != nil {
+		return nil, err
+	}
+
+	return []newFile{{"composer.json", []byte(composer)}, {"public/index.php", []byte(index)}, {"public/.htaccess", rules}}, nil
 }

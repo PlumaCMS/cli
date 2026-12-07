@@ -115,9 +115,10 @@ type page struct {
 }
 
 type siteMigration struct {
-	ownBorder bool   // the old styles define --border
-	oldBlog   bool   // the old site had the blog component, so its CSS names the old blog classes
-	metaURL   string // the origin named by a page's $meta_url, when there is no sitemap
+	ownBorder bool           // the old styles define --border
+	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
+	vars      map[string]any // the plain variables of the page being read
+	metaURL   string         // the origin named by a page's $meta_url, when there is no sitemap
 	old       *os.Root
 	work      string
 	report    *Report
@@ -518,6 +519,9 @@ func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
 					removed++
 					continue
 				}
+				if m.vars != nil {
+					data = settle(data, m.vars) // what this page's own variables decide
+				}
 				part, n := m.expand(data, depth+1)
 				removed += n
 				b.Write(part)
@@ -575,7 +579,9 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 			vars[string(f[1])] = html.UnescapeString(v)
 		}
 	}
+	m.vars = pageVariables(src)
 	full, removed := m.expand(src, 0)
+	m.vars = nil
 	body, before := full, []byte(nil)
 	if at := mainElement.FindSubmatchIndex(full); at != nil {
 		before, body = full[:at[0]], full[at[2]:at[3]]
