@@ -449,7 +449,11 @@ const menu = `.menu-button { display: none; padding: 0.4rem 0.8rem; border: 1px 
 @media (max-width: 768px) {
 .has-menu .menu-button { display: inline-flex; }
 .has-menu .site-nav { display: none; }
-.has-menu .site-nav.open { display: block; }
+.has-menu .site-nav.open { display: block; flex-basis: 100%; order: 4; }
+.has-menu .site-nav.open ul { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.5rem; }
+.has-menu .site-header { height: auto; min-height: var(--nav-height, 0); }
+.has-menu .site-header .header-extra { order: 2; margin-left: auto; }
+.has-menu .site-header .menu-button { order: 3; }
 }
 `
 
