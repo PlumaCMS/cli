@@ -297,7 +297,7 @@ func write(site string, outputs []output, config []byte, dryRun bool) error {
 
 var (
 	// A URL constant at the start of a quoted attribute, with any slash after it.
-	urlEcho  = regexp.MustCompile(`(=\s*["'])<\?(?:php\s+echo|=)\s*(?:SITE_URL|BASE_URL)\s*;?\s*\?>/?`)
+	urlEcho  = regexp.MustCompile(`(=\s*["'])<\?(?:php\s+echo|=)\s*(?:SITE_URL|BASE_URL|\$(?:site|base)_url|isset\(\s*\$\w+\s*\)\s*\?\s*\$\w+\s*:\s*(?:''|""))\s*;?\s*\?>/?`)
 	phpBlock = regexp.MustCompile(`(?s)<\?(?:php\b|=)?(.*?)(?:\?>\n?|\z)`)
 	comments = regexp.MustCompile(`(?s)/\*.*?\*/|(?m)(?://|#)[^\n]*$`)
 	assetRef = regexp.MustCompile(`(\s(?:src|href|poster)\s*=\s*["'])(/[^"'?#<]+\.[A-Za-z0-9]+)([?#"'])`)

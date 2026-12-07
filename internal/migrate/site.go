@@ -841,7 +841,7 @@ func (m *siteMigration) copyAssets() error {
 }
 
 var (
-	actionClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*cta`)
+	actionClass = regexp.MustCompile(`(?i)class\s*=\s*["'][^"']*(?:cta|\bbtn\b)`)
 	classValue  = regexp.MustCompile(`(?i)class\s*=\s*["']([^"']*)["']`)
 	currentAttr = regexp.MustCompile(`\s+aria-current\s*=\s*["'][^"']*["']`)
 )
