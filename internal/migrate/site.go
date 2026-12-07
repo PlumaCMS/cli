@@ -115,13 +115,14 @@ type page struct {
 }
 
 type siteMigration struct {
-	oldBlog bool   // the old site had the blog component, so its CSS names the old blog classes
-	metaURL string // the origin named by a page's $meta_url, when there is no sitemap
-	old     *os.Root
-	work    string
-	report  *Report
-	pages   map[string]*page // by URL
-	order   []string
+	ownBorder bool   // the old styles define --border
+	oldBlog   bool   // the old site had the blog component, so its CSS names the old blog classes
+	metaURL   string // the origin named by a page's $meta_url, when there is no sitemap
+	old       *os.Root
+	work      string
+	report    *Report
+	pages     map[string]*page // by URL
+	order     []string
 
 	styles, scripts []string // used by every page
 }
@@ -266,7 +267,11 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	// carry the site's look, so a layout file without colors takes the base theme's
 	// place. It has its own name so that a theme update leaves it alone.
 	if slices.ContainsFunc(m.styles, func(s string) bool { return strings.HasPrefix(s, "/") }) {
-		layout := structure + menu
+		border := "var(--color-border, currentColor)"
+		if m.ownBorder {
+			border = "var(--border)" // the old styles define their own; the base theme's token would win otherwise
+		}
+		layout := structure + strings.ReplaceAll(menu, "BORDER", border)
 		if hasSymbols {
 			layout += symbols
 		}
@@ -445,13 +450,16 @@ const symbols = `.meta time::before, .meta span::before, .back a::before, .more 
 `
 
 // menu is the button for narrow screens; the script is the base theme's.
-const menu = `.menu-button { display: none; padding: 0.4rem 0.8rem; border: 1px solid currentColor; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
+const menu = `/* button.menu-button: Bootstrap and other resets set an appearance on [type=button] that a lone class cannot outrank. */
+button.menu-button { appearance: none; -webkit-appearance: none; box-shadow: none; margin: 0; display: none; padding: 0.4rem 0.8rem; border: 1px solid BORDER; border-radius: 4px; background: none; color: inherit; font: inherit; cursor: pointer; }
 @media (max-width: 768px) {
 .has-menu .menu-button { display: inline-flex; }
 .has-menu .site-nav { display: none; }
 .has-menu .site-nav.open { display: block; flex-basis: 100%; order: 4; }
 .has-menu .site-nav.open ul { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.5rem; }
-.has-menu .site-header { height: auto; min-height: var(--nav-height, 0); }
+/* !important: the old header was sized by an id selector, which a class cannot outrank. */
+.has-menu .site-header { height: auto !important; min-height: var(--nav-height, 0); }
+.has-menu .site-header > .container { height: auto; padding-block: 0.75rem; row-gap: 0.5rem; }
 .has-menu .site-header .header-extra { order: 2; margin-left: auto; }
 .has-menu .site-header .menu-button { order: 3; }
 }
@@ -761,6 +769,7 @@ func (m *siteMigration) copyAssets() error {
 			return err
 		}
 		if strings.EqualFold(path.Ext(p), ".css") {
+			m.ownBorder = m.ownBorder || regexp.MustCompile(`--border\s*:`).Match(data)
 			if mapped := m.shellSelectors(data); !bytes.Equal(mapped, data) {
 				m.report.note("%s styled the old header's inner wrapper or footer id; those selectors now name the standard header container and footer", p)
 				data = mapped
