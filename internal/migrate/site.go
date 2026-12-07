@@ -112,9 +112,13 @@ type page struct {
 	Desc     string   `json:"description,omitempty"`
 	Styles   []string `json:"styles,omitempty"`
 	Scripts  []string `json:"scripts,omitempty"`
+	Body     string   `json:"bodyClass,omitempty"`
+
+	headStyle string // css the old header wrote for this page
 }
 
 type siteMigration struct {
+	headSheet string         // the stylesheet made from what the old header wrote
 	ownBorder bool           // the old styles define --border
 	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
 	vars      map[string]any // the plain variables of the page being read
@@ -147,6 +151,9 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		m.oldBlog = true
 	}
 	if err := m.findPages(o.Name); err != nil {
+		return err
+	}
+	if err := m.headStyles(); err != nil {
 		return err
 	}
 	if o.URL == "" {
@@ -277,6 +284,9 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			layout += symbols
 		}
 		switch {
+		case header["class"] != nil && m.navWrapper() == "container":
+			// The old menu already had the engine's own structure: a container inside the bar.
+			layout += ownBar
 		case header["class"] != nil:
 			layout += ownHeader
 		case fixed:
@@ -301,6 +311,9 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		}
 	}
 	styles = slices.Insert(styles, len(styles)-1, m.styles...)
+	if m.headSheet != "" {
+		styles = slices.Insert(styles, len(styles)-1, m.headSheet) // after the old stylesheets it overrides
+	}
 	if err := config.Put("styles", styles); err != nil {
 		return err
 	}
@@ -400,6 +413,7 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .skip-link:focus { left: var(--space); top: var(--space); }
 .site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
 .site-brand { text-decoration: none; }
+.site-brand > span[class] { display: inline-block; }
 :where(.site-nav ul, .pagination ul) { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
 [aria-current="page"] { font-weight: 700; }
 .article, .banner, .collection-item { padding-block: var(--space); }
@@ -425,9 +439,18 @@ const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 .site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
 `
 
+// ownBar is for an old menu that held a container inside its bar, as the engine's header
+// does: the old styles lay it out, so only the engine's own spacing is taken away.
+const ownBar = `.site-header > .container { padding-block: 0; gap: 0; }
+.site-header .site-nav { flex: 1 1 auto; display: flex; }
+.site-header .site-nav ul { flex-wrap: nowrap; gap: 0; }
+`
+
 // ownHeader lets the old classes lay out the header. Old menus hid themselves on
 // narrow screens behind a button that is not migrated, so there the links scroll.
 const ownHeader = `.site-header > .container { display: contents; }
+.site-header .site-nav { flex: 1 1 auto; }
+.site-header .site-nav ul { flex-wrap: nowrap; gap: 0; }
 @media (max-width: 768px) {
 header.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; height: auto; row-gap: 0.5rem; padding-block: 0.75rem; background-color: inherit; }
 .site-header .site-brand { order: 1; }
@@ -579,7 +602,8 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 			vars[string(f[1])] = html.UnescapeString(v)
 		}
 	}
-	m.vars = pageVariables(src)
+	given := pageVariables(src)
+	m.vars = given
 	full, removed := m.expand(src, 0)
 	m.vars = nil
 	body, before := full, []byte(nil)
@@ -598,6 +622,13 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		Subtitle: vars["page_subtitle"], Desc: vars["meta_description"]}
 	if p.Desc == "" {
 		p.Desc = vars["page_description"]
+	}
+	// What the old header wrote for this page: styles that depend on its variables, and
+	// the class it gave the body.
+	if header, err := m.old.ReadFile("partials/header.php"); err == nil {
+		settled := settle(header, given)
+		p.headStyle = inlineStyles(settled)
+		p.Body = bodyClass(settled)
 	}
 	if p.Title == "" {
 		p.Title = vars["meta_title"]
@@ -859,7 +890,7 @@ func (m *siteMigration) headerParts(siteName string) (map[string]any, error) {
 	if err != nil {
 		return parts, nil
 	}
-	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	data = plainMarkup(data)
 	for _, a := range anchor.FindAllSubmatch(data, -1) {
 		opening := a[0][:bytes.IndexByte(a[0], '>')+1]
 		key, fragment := "", []byte(nil)
@@ -938,7 +969,7 @@ func (m *siteMigration) ownHooks(header map[string]any) {
 	if err != nil {
 		return
 	}
-	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	data = plainMarkup(data)
 	set := func(key string, classes []string) {
 		if len(classes) > 0 {
 			header[key] = strings.Join(classes, " ")
@@ -1012,7 +1043,7 @@ func (m *siteMigration) navigation(hasBlog bool) []navLink {
 	var links []navLink
 	seen := map[string]bool{}
 	data, _ := m.old.ReadFile("partials/nav.php")
-	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	data = plainMarkup(data)
 	for _, a := range anchor.FindAllSubmatch(data, -1) {
 		target, part, _ := strings.Cut(string(a[1]), "#")
 		href := "/" + strings.Trim(target, "/") + "/"
@@ -1241,7 +1272,7 @@ var (
 func (m *siteMigration) shellSelectors(css []byte) []byte {
 	now := map[string]string{}
 	if nav, err := m.old.ReadFile("partials/nav.php"); err == nil {
-		if found := navWrapper.FindSubmatch(nav); found != nil {
+		if found := navWrapper.FindSubmatch(nav); found != nil && !strings.HasPrefix(string(found[1]), "container") {
 			now["."+string(found[1])] = ".site-header > .container"
 		}
 	}
@@ -1263,4 +1294,87 @@ func (m *siteMigration) shellSelectors(css []byte) []byte {
 		}
 		return []byte(text)
 	})
+}
+
+// plainMarkup reads a partial for the tags it holds: addresses the site is rooted at are
+// settled, and other PHP, such as a class chosen at run time, is dropped so that it cannot
+// end a tag early.
+func plainMarkup(data []byte) []byte {
+	data = commentOnly.ReplaceAll(urlEcho.ReplaceAll(data, []byte("${1}/")), nil)
+	return phpBlock.ReplaceAll(data, nil)
+}
+
+var (
+	styleBlock    = regexp.MustCompile(`(?is)<style\b[^>]*>(.*?)</style>`)
+	relativeAsset = regexp.MustCompile(`url\(\s*(['"]?)(?:\./)?assets/`)
+	bodyTag       = regexp.MustCompile(`(?is)<body\b[^>]*\sclass\s*=\s*["']([^"']*)["']`)
+)
+
+// inlineStyles collects the style elements of a settled header as one stylesheet.
+func inlineStyles(header []byte) string {
+	var css []string
+	for _, s := range styleBlock.FindAllSubmatch(header, -1) {
+		if text := strings.TrimSpace(string(s[1])); text != "" && !strings.Contains(text, "<?") {
+			// Relative to the stylesheet, which sits in /assets/css/ or /assets/pages/, so the
+			// images are found wherever the site is served from.
+			css = append(css, relativeAsset.ReplaceAllString(text, "url(${1}../"))
+		}
+	}
+	return strings.Join(css, "\n")
+}
+
+// bodyClass is the class the settled header gave the body, if any.
+func bodyClass(header []byte) string {
+	found := bodyTag.FindSubmatch(header)
+	if found == nil {
+		return ""
+	}
+	classes := slices.DeleteFunc(strings.Fields(string(found[1])), func(c string) bool { return !className.MatchString(c) })
+	return strings.Join(classes, " ")
+}
+
+// headStyles gives the styles the old header wrote to the pages. Most pages share one
+// version; it becomes a stylesheet for the whole site. A page that differs gets its own,
+// which loads after it.
+func (m *siteMigration) headStyles() error {
+	count := map[string]int{}
+	shared := ""
+	for _, u := range m.order {
+		if css := m.pages[u].headStyle; css != "" {
+			if count[css]++; count[css] > count[shared] {
+				shared = css
+			}
+		}
+	}
+	if shared == "" {
+		return nil
+	}
+	const name = "/assets/css/header-styles.css"
+	if err := m.save("public"+name, []byte(shared+"\n")); err != nil {
+		return err
+	}
+	m.headSheet = name
+	m.report.note("the old header wrote styles that depend on each page's variables; they are in %s, with a stylesheet of its own for each page that differs", name)
+	for _, u := range m.order {
+		p := m.pages[u]
+		if p.headStyle == "" || p.headStyle == shared {
+			continue
+		}
+		own := "/assets/pages/" + strings.TrimSuffix(path.Base(p.Source), ".html") + "-header.css"
+		if err := m.save("public"+own, []byte(p.headStyle+"\n")); err != nil {
+			return err
+		}
+		p.Styles = append(p.Styles, own)
+	}
+	return nil
+}
+
+// navWrapper is the class of the element the old menu held inside its nav, if any.
+func (m *siteMigration) navWrapper() string {
+	if nav, err := m.old.ReadFile("partials/nav.php"); err == nil {
+		if found := navWrapper.FindSubmatch(nav); found != nil {
+			return string(found[1])
+		}
+	}
+	return ""
 }

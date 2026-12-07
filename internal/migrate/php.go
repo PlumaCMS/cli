@@ -43,74 +43,228 @@ func unescape(s string) string {
 	return strings.NewReplacer(`\'`, `'`, `\"`, `"`, `\\`, `\`).Replace(s)
 }
 
+var templateBlock = regexp.MustCompile(`(?s)<\?(php\b|=)(.*?)(?:\?>\n?|\z)`)
+
+// unit is one construct inside a PHP block.
+type unit struct {
+	kind string // if, elseif, else, end, assign, echo, other
+	cond string // the condition of an if or elseif
+	name string // the variable of an assignment
+	expr string // the expression of an assignment or echo
+	text string // the source, to leave behind when it cannot be settled
+}
+
 var (
-	templateBlock = regexp.MustCompile(`(?s)<\?(php\b|=)(.*?)(?:\?>\n?|\z)`)
-	ifOpen        = regexp.MustCompile(`(?s)^\s*(if|elseif)\s*\((.*)\)\s*:\s*$`)
-	elseOnly      = regexp.MustCompile(`^\s*else\s*:\s*$`)
-	endIf         = regexp.MustCompile(`^\s*endif\s*;?\s*$`)
-	echoOnly      = regexp.MustCompile(`(?s)^\s*echo\s+(.*?);?\s*$`)
+	ifHead  = regexp.MustCompile(`^(?:\}\s*)?(else\s*if|elseif|if)\s*\(`)
+	elseTop = regexp.MustCompile(`^(?:\}\s*)?else\s*[{:]`)
+	endTop  = regexp.MustCompile(`^(?:\}|endif\s*;?)`)
+	echoTop = regexp.MustCompile(`^echo\s+`)
+	setTop  = regexp.MustCompile(`^\$([A-Za-z_]\w*)\s*=[^=]`)
+	loopTop = regexp.MustCompile(`^(?:\}\s*)?(?:for|foreach|while|switch|do|try|function)\b`)
 )
 
-// settle evaluates the conditions and echoes of a partial against vars. It returns
-// the partial unchanged when any of them is outside the subset.
-func settle(src []byte, vars map[string]any) []byte {
-	type frame struct{ taken, active, parent bool }
+// balanced returns the text up to the parenthesis that closes the one before from.
+func balanced(code string, from int) (string, int, bool) {
+	depth, quote := 1, byte(0)
+	for i := from; i < len(code); i++ {
+		c := code[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '(':
+			depth++
+		case c == ')':
+			if depth--; depth == 0 {
+				return code[from:i], i + 1, true
+			}
+		}
+	}
+	return "", 0, false
+}
+
+// statementEnd finds the ; that ends a statement, outside quotes and brackets.
+func statementEnd(code string) int {
+	depth, quote := 0, byte(0)
+	for i := 0; i < len(code); i++ {
+		c := code[i]
+		switch {
+		case quote != 0:
+			if c == '\\' {
+				i++
+			} else if c == quote {
+				quote = 0
+			}
+		case c == '\'' || c == '"':
+			quote = c
+		case c == '(' || c == '[':
+			depth++
+		case c == ')' || c == ']':
+			depth--
+		case c == ';' && depth == 0:
+			return i
+		}
+	}
+	return len(code)
+}
+
+// units splits a block. It reports false for loops and other structures it cannot follow.
+func units(code string) ([]unit, bool) {
+	var out []unit
+	for {
+		code = strings.TrimLeft(code, " \t\r\n;")
+		if code == "" {
+			return out, true
+		}
+		switch {
+		case loopTop.MatchString(code):
+			return nil, false
+		case ifHead.MatchString(code):
+			head := ifHead.FindStringSubmatchIndex(code)
+			cond, next, ok := balanced(code, head[1])
+			rest := strings.TrimLeft(code[next:], " \t\r\n")
+			if !ok || rest == "" || (rest[0] != '{' && rest[0] != ':') {
+				return nil, false
+			}
+			kind := "if"
+			if keyword := code[head[2]:head[3]]; keyword != "if" {
+				kind = "elseif"
+			}
+			out = append(out, unit{kind: kind, cond: cond, text: strings.TrimSpace(code[:len(code)-len(rest)+1])})
+			code = rest[1:]
+		case elseTop.MatchString(code):
+			at := elseTop.FindStringIndex(code)
+			out = append(out, unit{kind: "else", text: strings.TrimSpace(code[:at[1]])})
+			code = code[at[1]:]
+		case endTop.MatchString(code):
+			at := endTop.FindStringIndex(code)
+			out = append(out, unit{kind: "end", text: strings.TrimSpace(code[:at[1]])})
+			code = code[at[1]:]
+		default:
+			end := statementEnd(code)
+			statement := strings.TrimSpace(code[:end])
+			if strings.ContainsAny(statement, "{}") && !echoTop.MatchString(statement) && !setTop.MatchString(statement) {
+				return nil, false
+			}
+			switch {
+			case echoTop.MatchString(statement):
+				out = append(out, unit{kind: "echo", expr: statement[len(echoTop.FindString(statement)):], text: statement + ";"})
+			case setTop.MatchString(statement):
+				m := setTop.FindStringSubmatch(statement)
+				out = append(out, unit{kind: "assign", name: m[1], expr: strings.TrimSpace(statement[strings.Index(statement, "=")+1:]), text: statement + ";"})
+			default:
+				out = append(out, unit{kind: "other", text: statement + ";"})
+			}
+			if end >= len(code) {
+				return out, true
+			}
+			code = code[end+1:]
+		}
+	}
+}
+
+// settle evaluates the conditions, assignments and echoes of a partial against vars. A
+// condition that needs something else, such as a constant, is kept as PHP with what is
+// inside it settled. It returns the partial unchanged when it holds a loop or other
+// structure it cannot follow.
+func settle(src []byte, given map[string]any) []byte {
+	vars := make(map[string]any, len(given))
+	for k, v := range given {
+		vars[k] = v
+	}
+	type frame struct{ taken, active, parent, opaque bool }
 	var out bytes.Buffer
 	var stack []frame
 	live := func() bool { return len(stack) == 0 || stack[len(stack)-1].active }
+	keep := func(u unit) {
+		out.WriteString("<?php " + u.text + " ?>")
+	}
 	last := 0
 	for _, at := range templateBlock.FindAllSubmatchIndex(src, -1) {
 		if live() {
 			out.Write(src[last:at[0]])
 		}
 		last = at[1]
-		kind, code := string(src[at[2]:at[3]]), string(src[at[4]:at[5]])
+		kind, code := string(src[at[2]:at[3]]), comments.ReplaceAllString(string(src[at[4]:at[5]]), "")
 		if kind == "=" {
 			code = "echo " + code
 		}
-		code = strings.TrimSpace(code)
-		switch {
-		case ifOpen.MatchString(code):
-			m := ifOpen.FindStringSubmatch(code)
-			value, err := evaluate(m[2], vars)
-			if err != nil {
-				return src
-			}
-			if m[1] == "if" {
+		parts, ok := units(code)
+		if !ok {
+			return src
+		}
+		for _, u := range parts {
+			switch u.kind {
+			case "if":
 				parent := live()
-				stack = append(stack, frame{taken: parent && truthy(value), active: parent && truthy(value), parent: parent})
-				continue
-			}
-			if len(stack) == 0 {
-				return src
-			}
-			top := &stack[len(stack)-1]
-			top.active = top.parent && !top.taken && truthy(value)
-			top.taken = top.taken || top.active
-		case elseOnly.MatchString(code):
-			if len(stack) == 0 {
-				return src
-			}
-			top := &stack[len(stack)-1]
-			top.active = top.parent && !top.taken
-			top.taken = true
-		case endIf.MatchString(code):
-			if len(stack) == 0 {
-				return src
-			}
-			stack = stack[:len(stack)-1]
-		case echoOnly.MatchString(code):
-			if !live() {
-				continue
-			}
-			value, err := evaluate(echoOnly.FindStringSubmatch(code)[1], vars)
-			if err != nil {
-				return src
-			}
-			out.WriteString(text(value))
-		default:
-			if live() {
-				out.Write(src[at[0]:at[1]]) // left for the removal that follows
+				value, err := evaluate(u.cond, vars)
+				switch {
+				case err != nil:
+					if parent {
+						keep(u)
+					}
+					stack = append(stack, frame{taken: true, active: parent, parent: parent, opaque: true})
+				default:
+					stack = append(stack, frame{taken: parent && truthy(value), active: parent && truthy(value), parent: parent})
+				}
+			case "elseif", "else":
+				if len(stack) == 0 {
+					return src
+				}
+				top := &stack[len(stack)-1]
+				if top.opaque {
+					if top.parent {
+						keep(u)
+					}
+					continue
+				}
+				value := any(true)
+				if u.kind == "elseif" {
+					var err error
+					if value, err = evaluate(u.cond, vars); err != nil {
+						return src
+					}
+				}
+				top.active = top.parent && !top.taken && truthy(value)
+				top.taken = top.taken || top.active
+			case "end":
+				if len(stack) == 0 {
+					return src
+				}
+				if top := stack[len(stack)-1]; top.opaque && top.parent {
+					keep(u)
+				}
+				stack = stack[:len(stack)-1]
+			case "assign":
+				if !live() {
+					continue
+				}
+				value, err := evaluate(u.expr, vars)
+				if err != nil {
+					delete(vars, u.name)
+					keep(u)
+					continue
+				}
+				vars[u.name] = value
+			case "echo":
+				if !live() {
+					continue
+				}
+				value, err := evaluate(u.expr, vars)
+				if err != nil {
+					keep(u)
+					continue
+				}
+				out.WriteString(text(value))
+			default:
+				if live() {
+					keep(u)
+				}
 			}
 		}
 	}
@@ -263,7 +417,8 @@ func (p *parser) unary() (any, error) {
 var (
 	variableName = regexp.MustCompile(`^\$([A-Za-z_]\w*)`)
 	wordName     = regexp.MustCompile(`^[A-Za-z_]\w*`)
-	quoted       = regexp.MustCompile(`^(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\$]|\\.)*)")`)
+	quoted       = regexp.MustCompile(`^(?:'((?:[^'\\]|\\.)*)'|"((?:[^"\\]|\\.)*)")`)
+	interpolated = regexp.MustCompile(`\{\$([A-Za-z_]\w*)\}|\$([A-Za-z_]\w*)`)
 )
 
 func (p *parser) primary() (any, error) {
@@ -279,7 +434,14 @@ func (p *parser) primary() (any, error) {
 	case quoted.MatchString(rest):
 		m := quoted.FindStringSubmatch(rest)
 		p.at += len(m[0])
-		return unescape(m[1] + m[2]), nil
+		if rest[0] == '\'' {
+			return unescape(m[1]), nil
+		}
+		// Double quotes read their variables.
+		return unescape(interpolated.ReplaceAllStringFunc(m[2], func(ref string) string {
+			name := strings.Trim(ref, "{}$")
+			return text(p.vars[name])
+		})), nil
 	case variableName.MatchString(rest):
 		m := variableName.FindStringSubmatch(rest)
 		p.at += len(m[0])
