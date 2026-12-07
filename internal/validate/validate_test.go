@@ -339,3 +339,25 @@ func TestDistribution(t *testing.T) {
 		}
 	}
 }
+
+func TestColorSchemeNeedsItsScript(t *testing.T) {
+	for _, c := range []struct {
+		name, edit, rule string
+	}{
+		{"no script", `"colorScheme":{"toggle":true},`, "THM-14"},
+		{"with script", `"colorScheme":{"toggle":true},"scripts":["/assets/theme/scheme.js"],`, ""},
+		{"no toggle", `"colorScheme":{"default":"dark"},`, ""},
+		{"bad default", `"colorScheme":{"default":"blue"},`, "schema"},
+	} {
+		dir := fixture(t)
+		write(t, dir, "site.json", strings.Replace(site, `{"specVersion"`, `{`+c.edit+`"specVersion"`, 1))
+		write(t, dir, "public/assets/theme/scheme.js", "//")
+		found := false
+		for _, f := range check(t, dir) {
+			found = found || f.Rule == c.rule
+		}
+		if (c.rule != "") != found {
+			t.Errorf("%s: %+v", c.name, check(t, dir))
+		}
+	}
+}

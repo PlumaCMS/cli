@@ -70,6 +70,12 @@ func (c *checker) checkAssets() {
 		icon, _ := v.(object)
 		c.checkRef("site.json", 0, fmt.Sprintf("/icons/%d/src", i), str(icon, "src"), true)
 	}
+	if scheme := obj(c.site, "colorScheme"); scheme["toggle"] == true && !slices.ContainsFunc(list(c.site, "scripts"), func(v any) bool {
+		s, _ := v.(string)
+		return strings.HasSuffix(s, "/scheme.js")
+	}) {
+		c.add(Warning, "site.json", 0, "THM-14", "colorScheme.toggle needs a script that switches the scheme; add /assets/theme/scheme.js to scripts, or the button stays hidden")
+	}
 	for _, field := range []string{"styles", "scripts"} {
 		for i, v := range list(c.site, field) {
 			s, _ := v.(string)

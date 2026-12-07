@@ -126,6 +126,30 @@ func TestShellSelectors(t *testing.T) {
 	}
 }
 
+func TestOldSchemeButtonIsKept(t *testing.T) {
+	root := t.TempDir()
+	old, out := filepath.Join(root, "old"), filepath.Join(root, "new")
+	if err := os.MkdirAll(filepath.Join(old, "partials"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.MkdirAll(filepath.Join(old, "public"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	os.WriteFile(filepath.Join(old, "partials/nav.php"), []byte(`<nav><ul><li><a href="/">Home</a></li></ul><button id="themeToggle" aria-label="Toggle"><span>x</span></button><a class="nav-cta" href="#c">Go</a></nav>`), 0o644)
+	os.WriteFile(filepath.Join(old, "public/index.php"), []byte("<?php $page_title = 'Home'; ?><main><h1>Hi</h1></main>"), 0o644)
+	if _, err := Site(old, out, SiteOptions{Name: "N", Description: "D", URL: "https://example.com/", Language: "en", Timezone: "UTC"}); err != nil {
+		t.Fatal(err)
+	}
+	extra, err := os.ReadFile(filepath.Join(out, "content/header/extra.html"))
+	if err != nil || !strings.HasPrefix(string(extra), `<button id="themeToggle"`) || !strings.Contains(string(extra), "nav-cta") {
+		t.Errorf("header extra: %v\n%s", err, extra)
+	}
+	config, _ := os.ReadFile(filepath.Join(out, "site.json"))
+	if strings.Contains(string(config), "colorScheme") || strings.Contains(string(config), "scheme.js") {
+		t.Errorf("the starter's scheme toggle must not be kept:\n%s", config)
+	}
+}
+
 func TestFirstSectionIsHero(t *testing.T) {
 	first, rest := firstSection([]byte("<!-- a -->\n<section id=\"h\"><section><h1>Hi</h1></section></section>\n<section><h2>B</h2></section>"))
 	if !strings.Contains(string(first), "<h1>Hi</h1></section></section>") || !strings.Contains(string(rest), "<h2>B</h2>") || strings.Contains(string(rest), "<h1") {

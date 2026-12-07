@@ -170,7 +170,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	}
 	// Keep the scaffold's theme and settings; its sample content is not wanted.
 	err := fs.WalkDir(os.DirFS(empty), ".", func(p string, d fs.DirEntry, err error) error {
-		if err != nil || d.IsDir() || strings.HasPrefix(p, "content/") {
+		if err != nil || d.IsDir() || strings.HasPrefix(p, "content/") || p == "public/assets/theme/scheme.js" {
 			return err
 		}
 		data, err := os.ReadFile(filepath.Join(empty, filepath.FromSlash(p)))
@@ -219,7 +219,10 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	if err := json.Unmarshal(config.Values["scripts"], &scripts); err != nil {
 		return err
 	}
-	// The old scripts come before the owner's custom.js.
+	// The old styles have no dark values for the base theme's tokens, so the starter's
+	// color scheme button and script do not apply. A toggle the old site had is kept.
+	config.Delete("colorScheme")
+	scripts = slices.DeleteFunc(scripts, func(s string) bool { return strings.HasSuffix(s, "/scheme.js") })
 	// The theme's own scripts come first, then the old ones, then the owner's custom.js.
 	own := slices.IndexFunc(scripts, func(s string) bool { return strings.HasSuffix(s, "/custom.js") })
 	if err := config.Put("scripts", slices.Concat(scripts[:own], m.scripts, scripts[own:])); err != nil {
@@ -387,6 +390,7 @@ var (
 const structure = `/* Layout only: this site's look comes from its earlier stylesheets. */
 .container { width: min(100% - 2 * clamp(1.5rem, 6vw, 8rem), 120rem); margin-inline: auto; }
 .skip-link { position: absolute; left: -999rem; }
+.header-extra { display: flex; align-items: center; gap: 0.5rem; }
 .skip-link:focus { left: var(--space); top: var(--space); }
 .site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
 .site-brand { text-decoration: none; }
@@ -422,7 +426,7 @@ const ownHeader = `.site-header > .container { display: contents; }
 header.site-header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; height: auto; row-gap: 0.5rem; padding-block: 0.75rem; background-color: inherit; }
 .site-header .site-brand { order: 1; }
 .site-header .header-extra { order: 2; margin-left: auto; }
-.site-header .header-extra > * { display: inline-block; }
+.site-header .header-extra { display: flex; align-items: center; gap: 0.5rem; }
 .site-header .menu-button { order: 3; }
 .site-header .site-nav { order: 4; width: 100%; }
 .site-header .site-nav ul { display: flex; flex-direction: column; gap: 0.75rem; padding-block: 0.5rem; }
@@ -866,8 +870,28 @@ func (m *siteMigration) headerParts(siteName string) (map[string]any, error) {
 		}
 		parts[key] = name
 	}
+	// A button that switches the old site's light and dark styles. Its own script
+	// finds it by id, so it is kept as it was, before the other header extras.
+	if button := schemeButton.Find(data); button != nil && !bytes.Contains(button, []byte("<?")) {
+		const name = "content/header/extra.html"
+		fragment := append(bytes.Clone(button), '\n')
+		if old, done := parts["extra"]; done {
+			previous, err := os.ReadFile(filepath.Join(m.work, old.(string)))
+			if err != nil {
+				return nil, err
+			}
+			fragment = append(fragment, previous...)
+		}
+		parts["extra"] = name
+		if err := m.save(name, fragment); err != nil {
+			return nil, err
+		}
+		m.report.note("the old site's own light and dark button was kept in the header; its script still switches the styles. A new site uses colorScheme in site.json instead")
+	}
 	return parts, nil
 }
+
+var schemeButton = regexp.MustCompile(`(?is)<button\b[^>]*\bid\s*=\s*["'][^"']*(?:theme|scheme|dark)[^"']*["'][^>]*>.*?</button>`)
 
 var yearEcho = regexp.MustCompile(`<\?(?:php\s+echo|=)\s*date\(\s*["']Y["']\s*\)\s*;?\s*\?>`)
 
