@@ -121,6 +121,8 @@ type siteMigration struct {
 	headSheet string         // the stylesheet made from what the old header wrote
 	ownBorder bool           // the old styles define --border
 	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
+	tailNames []string       // partials pages include after their content, which belong to the layout
+	tail      []byte         // the buttons among them, for the footer
 	vars      map[string]any // the plain variables of the page being read
 	metaURL   string         // the origin named by a page's $meta_url, when there is no sitemap
 	old       *os.Root
@@ -545,6 +547,9 @@ func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
 				if m.vars != nil {
 					data = settle(data, m.vars) // what this page's own variables decide
 				}
+				if depth == 0 && m.pageTail(name, data) {
+					continue // it belongs to the layout, not to this page's body
+				}
 				part, n := m.expand(data, depth+1)
 				removed += n
 				b.Write(part)
@@ -828,7 +833,7 @@ func (m *siteMigration) copyAssets() error {
 		}
 	}
 	var layout []byte
-	for _, name := range []string{"header", "meta", "footer"} {
+	for _, name := range append([]string{"header", "meta", "footer"}, m.tailNames...) {
 		if data, err := m.old.ReadFile("partials/" + name + ".php"); err == nil {
 			layout = append(layout, urlEcho.ReplaceAll(data, []byte("${1}/"))...)
 		}
@@ -1009,20 +1014,19 @@ func (m *siteMigration) ownHooks(header map[string]any) {
 // button back to the top.
 func (m *siteMigration) footerParts() (map[string]any, error) {
 	parts := map[string]any{}
-	data, err := m.old.ReadFile("partials/footer.php")
-	if err != nil {
-		return parts, nil
+	var rest []byte
+	if data, err := m.old.ReadFile("partials/footer.php"); err == nil {
+		out, _ := m.expand(data, 1)
+		if classes := classesOf(footerTag.Find(out)); len(classes) > 0 {
+			parts["class"] = strings.Join(classes, " ")
+		}
+		if end := bytes.LastIndex(bytes.ToLower(out), []byte("</footer>")); end >= 0 {
+			rest = clean(commentOnly.ReplaceAll(pageEnd.ReplaceAll(out[end+len("</footer>"):], nil), nil))
+			rest = bytes.TrimSpace(bytes.ReplaceAll(rest, []byte("<!-- PHP removed by lw migrate -->"), nil))
+		}
 	}
-	out, _ := m.expand(data, 1)
-	if classes := classesOf(footerTag.Find(out)); len(classes) > 0 {
-		parts["class"] = strings.Join(classes, " ")
-	}
-	end := bytes.LastIndex(bytes.ToLower(out), []byte("</footer>"))
-	if end < 0 {
-		return parts, nil
-	}
-	rest := clean(commentOnly.ReplaceAll(pageEnd.ReplaceAll(out[end+len("</footer>"):], nil), nil))
-	rest = bytes.TrimSpace(bytes.ReplaceAll(rest, []byte("<!-- PHP removed by lw migrate -->"), nil))
+	// Buttons that pages included after their content, such as one back to the top.
+	rest = bytes.TrimSpace(append(rest, m.tail...))
 	if len(rest) == 0 {
 		return parts, nil
 	}
@@ -1377,4 +1381,26 @@ func (m *siteMigration) navWrapper() string {
 		}
 	}
 	return ""
+}
+
+var lonelyButton = regexp.MustCompile(`(?is)^\s*<button\b.*</button>\s*$`)
+
+// pageTail takes a partial that closes the page, or is only a button, out of the pages'
+// bodies. The first holds the page's scripts and </body></html>; its scripts are read with
+// the rest of the layout. The button, such as one back to the top, goes to the footer.
+func (m *siteMigration) pageTail(name string, data []byte) bool {
+	text := plainMarkup(data)
+	switch {
+	case bytes.Contains(bytes.ToLower(text), []byte("</body>")) || bytes.Contains(bytes.ToLower(text), []byte("</html>")):
+		if !slices.Contains(m.tailNames, name) {
+			m.tailNames = append(m.tailNames, name)
+		}
+		return true
+	case lonelyButton.Match(bytes.TrimSpace(text)):
+		if !bytes.Contains(m.tail, bytes.TrimSpace(text)) {
+			m.tail = append(append(m.tail, '\n'), bytes.TrimSpace(text)...)
+		}
+		return true
+	}
+	return false
 }
