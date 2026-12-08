@@ -64,13 +64,14 @@ type taxonomy struct {
 }
 
 type entry struct {
-	Title       string `json:"title"`
-	Source      string `json:"source"`
-	Hero        string `json:"hero,omitempty"`
-	Order       *int   `json:"order,omitempty"`
-	Description string `json:"description,omitempty"`
-	Published   string `json:"published,omitempty"`
-	Draft       bool   `json:"draft,omitempty"`
+	Title       string  `json:"title"`
+	Source      string  `json:"source"`
+	Hero        string  `json:"hero,omitempty"`
+	Order       *int    `json:"order,omitempty"`
+	Description string  `json:"description,omitempty"`
+	Author      *person `json:"author,omitempty"`
+	Published   string  `json:"published,omitempty"`
+	Draft       bool    `json:"draft,omitempty"`
 
 	Terms map[string][]string `json:"terms,omitempty"`
 }
@@ -251,6 +252,7 @@ type Term struct {
 // PostOptions describes a new article.
 type PostOptions struct {
 	Title, Slug, Collection string
+	Author                  string // omitted when it is the site's
 	Draft                   bool
 	Date                    time.Time
 	Terms                   []Term
@@ -337,6 +339,17 @@ func Post(dir string, o PostOptions) ([]string, error) {
 				return nil, err
 			}
 			item.Order = &next
+		}
+	}
+	if o.Author != "" {
+		var site person
+		if raw, ok := s.site.Values["author"]; ok {
+			if err := json.Unmarshal(raw, &site); err != nil {
+				return nil, fmt.Errorf("author: %w", err)
+			}
+		}
+		if o.Author != site.Name {
+			item.Author = &person{o.Author}
 		}
 	}
 	if err := index.Put(o.Slug, item); err != nil {

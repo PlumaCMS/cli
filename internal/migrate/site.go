@@ -552,7 +552,7 @@ const blogLayout = `.container.with-sidebar.trailing { margin-inline: auto; }
 .terms p[data-taxonomy] a, .terms p[data-taxonomy]::before { font-size: 0.875rem; }
 .terms p[data-taxonomy] a { text-decoration: none; }
 .terms p[data-taxonomy="category"] a { color: inherit; }
-.meta:has(> time ~ span) { font-size: 0; gap: 1rem; }
+.meta:has(> time ~ span, > span ~ span) { font-size: 0; gap: 1rem; }
 .meta > time, .meta > span { font-size: 0.9rem; }
 .pagination ul { margin: 0; padding: 0; }
 .single-post .after > .container { padding-inline: 0; }
@@ -588,6 +588,9 @@ header.site-header { display: flex; flex-wrap: wrap; align-items: center; justif
 const symbols = `.meta time::before, .meta span::before, .back a::before, .more a::after, .terms p::before { font-family: "FONT"; font-weight: normal; font-style: normal; font-size: 1.2em; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; vertical-align: -0.2em; margin-inline: 0 0.35em; }
 .meta time::before { content: "calendar_today"; }
 .meta span::before { content: "person"; }
+.meta span.updated::before { content: "update"; }
+.meta .updated time::before { content: none; }
+.meta .updated time { margin-inline-start: 0.3em; }
 .back a::before { content: "arrow_back"; }
 .more a::after { content: "arrow_forward"; margin-inline: 0.35em 0; }
 .terms p[data-taxonomy="category"]::before { content: "label"; }

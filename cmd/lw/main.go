@@ -20,7 +20,7 @@ const usage = `Usage:
   lw [--lang=php] build <site> <output>
   lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
-  lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft] [--order n]
+  lw create post <title> [--site .] [--collection blog] [--slug] [--author] [--date] [--draft] [--order n]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
                  [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]
