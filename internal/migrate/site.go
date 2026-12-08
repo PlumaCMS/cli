@@ -118,14 +118,15 @@ type page struct {
 }
 
 type siteMigration struct {
-	headSheet string         // the stylesheet made from what the old header wrote
-	ownBorder bool           // the old styles define --border
-	renamed   []string       // old classes renamed because the standard uses their names
-	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
-	tailNames []string       // partials pages include after their content, which belong to the layout
-	tail      []byte         // the buttons among them, for the footer
-	vars      map[string]any // the plain variables of the page being read
-	metaURL   string         // the origin named by a page's $meta_url, when there is no sitemap
+	headSheet string            // the stylesheet made from what the old header wrote
+	ownBorder bool              // the old styles define --border
+	renamed   []string          // old classes renamed because the standard uses their names
+	analytics map[string]string // provider => ID, from the old tracking snippets
+	oldBlog   bool              // the old site had the blog component, so its CSS names the old blog classes
+	tailNames []string          // partials pages include after their content, which belong to the layout
+	tail      []byte            // the buttons among them, for the footer
+	vars      map[string]any    // the plain variables of the page being read
+	metaURL   string            // the origin named by a page's $meta_url, when there is no sitemap
 	old       *os.Root
 	work      string
 	report    *Report
@@ -369,6 +370,11 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			{"type": "terms", "title": "Tags", "collection": "blog", "taxonomy": "tag"},
 		}
 	}
+	if m.analytics != nil {
+		if err := config.Put("analytics", m.analytics); err != nil {
+			return err
+		}
+	}
 	if len(widgets) > 0 {
 		if err := config.Put("widgets", widgets); err != nil {
 			return err
@@ -394,6 +400,30 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		}
 	}
 	return m.styleAttributes()
+}
+
+var (
+	googleID  = regexp.MustCompile(`(?:gtag/js\?id=|gtag\(\s*['"]config['"]\s*,\s*['"])(G-[A-Z0-9]{4,20})`)
+	clarityID = regexp.MustCompile(`(?:clarity\.ms/tag/|['"]clarity['"]\s*,\s*['"]script['"]\s*,\s*['"])([a-z0-9]{5,20})['"]`)
+	otherID   = regexp.MustCompile(`\b(GTM-[A-Z0-9]{4,}|UA-[0-9]{4,}-[0-9]+)\b`)
+)
+
+// findAnalytics reads the IDs from the old layout's tracking snippets.
+func (m *siteMigration) findAnalytics(layout []byte) {
+	for name, pattern := range map[string]*regexp.Regexp{"google": googleID, "clarity": clarityID} {
+		if found := pattern.FindSubmatch(layout); found != nil {
+			if m.analytics == nil {
+				m.analytics = map[string]string{}
+			}
+			m.analytics[name] = string(found[1])
+		}
+	}
+	if m.analytics != nil {
+		m.report.note("analytics IDs were moved to analytics in site.json; these services set cookies, and no consent notice is shown")
+	}
+	if found := otherID.Find(layout); found != nil {
+		m.report.note("the old layout uses %s, which has no standard provider and was not migrated", found)
+	}
 }
 
 var location = regexp.MustCompile(`<loc>\s*(https?://[^/<\s]+)`)
@@ -899,6 +929,7 @@ func (m *siteMigration) copyAssets() error {
 		}
 	}
 	layout = commentOnly.ReplaceAll(layout, nil)
+	m.findAnalytics(layout)
 	for _, link := range stylesheet.FindAll(layout, -1) {
 		if h := hrefAttr.FindSubmatch(link); h != nil {
 			ref := html.UnescapeString(string(h[1]))
@@ -916,7 +947,9 @@ func (m *siteMigration) copyAssets() error {
 	}
 	for _, s := range scriptTag.FindAllSubmatch(layout, -1) {
 		if src := sourceAttr.FindSubmatch(s[1]); src != nil {
-			add(&m.scripts, "script", string(src[1]))
+			if !googleID.Match(src[1]) {
+				add(&m.scripts, "script", string(src[1]))
+			}
 		}
 	}
 	return nil

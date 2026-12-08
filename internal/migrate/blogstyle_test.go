@@ -47,3 +47,12 @@ func TestInlineStyles(t *testing.T) {
 		t.Error(css)
 	}
 }
+
+func TestFindAnalytics(t *testing.T) {
+	m := &siteMigration{report: &Report{}}
+	m.findAnalytics([]byte(`<script>(function(c,l,a,r,i){t.src="https://www.clarity.ms/tag/"+i;})(window, document, "clarity", "script", "tu14vakare");</script>
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-KLJ9TB9V9B"></script>`))
+	if m.analytics["google"] != "G-KLJ9TB9V9B" || m.analytics["clarity"] != "tu14vakare" {
+		t.Error(m.analytics)
+	}
+}
