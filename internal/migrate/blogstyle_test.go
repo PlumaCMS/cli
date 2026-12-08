@@ -6,7 +6,7 @@ import (
 )
 
 func TestListingSelectors(t *testing.T) {
-	got := string(selectors([]byte("/* .hero */\n.hero.small-hero .hero-title {a:1}\n@media (x) {\n.hero::before, .card {b:2}\n}\n.heroic {c:3}\n"), listingSelectors))
+	got := string(selectors([]byte("/* .hero */\n.hero.small-hero .hero-title {a:1}\n@media (x) {\n.hero::before, .card {b:2}\n}\n.heroic {c:3}\n"), bannerSelectors([]string{".blog.collection-index .banner"})))
 	want := "/* .hero */\n.hero.small-hero .hero-title,\n.blog.collection-index .banner.banner h1 {a:1}\n@media (x) {\n.hero::before, .card,\n.blog.collection-index .banner::before {b:2}\n}\n.heroic {c:3}\n"
 	if got != want {
 		t.Errorf("got:\n%s\nwant:\n%s", got, want)
@@ -54,5 +54,19 @@ func TestFindAnalytics(t *testing.T) {
 <script async src="https://www.googletagmanager.com/gtag/js?id=G-KLJ9TB9V9B"></script>`))
 	if m.analytics["google"] != "G-KLJ9TB9V9B" || m.analytics["clarity"] != "tu14vakare" {
 		t.Error(m.analytics)
+	}
+}
+
+func TestCurrentSelectors(t *testing.T) {
+	rewrite := currentSelectors([]string{"nav-link"})
+	for old, want := range map[string]string{
+		".navbar-nav .nav-link.active ": `.navbar-nav .nav-link.active,.navbar-nav .nav-link[aria-current="page"] `,
+		"nav a.active:hover":            `nav a.active:hover,nav a[aria-current="page"]:hover`,
+		".breadcrumb-item.active":       ".breadcrumb-item.active",
+		".nav-tabs .tab.active":         ".nav-tabs .tab.active",
+	} {
+		if got := rewrite(old); got != want {
+			t.Errorf("%q: got %q, want %q", old, got, want)
+		}
 	}
 }

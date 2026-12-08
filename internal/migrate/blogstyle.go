@@ -105,35 +105,61 @@ func (m *siteMigration) blogHasHero() bool {
 
 var heroStart = regexp.MustCompile(`^(\s*)(?:section)?\.hero(\.small-hero)?([\s:>]|$)`)
 
-// listingSelectors adds, next to each hero selector, the one for the same part of the
-// listing's banner. The small hero keeps its higher rank.
-func listingSelectors(list string) string {
-	parts := strings.Split(list, ",")
-	var added []string
-	for _, part := range parts {
-		found := heroStart.FindStringSubmatch(part)
-		if found == nil {
-			continue
-		}
-		banner := ".blog.collection-index .banner"
-		if found[2] != "" {
-			banner += ".banner"
-		}
-		rest := strings.TrimRight(part[len(found[0])-len(found[3]):], " \t\r\n")
-		rest = strings.NewReplacer(".hero-title", "h1", ".hero-text", ".subtitle").Replace(rest)
-		added = append(added, found[1]+banner+rest)
-	}
-	if added == nil {
-		return list
-	}
-	last := parts[len(parts)-1]
-	space := last[len(strings.TrimRight(last, " \t\r\n")):]
-	return strings.TrimRight(list, " \t\r\n") + "," + strings.Join(added, ",") + space
+// hasHero reports whether the old site's pages had a shared hero.
+func (m *siteMigration) hasHero() bool {
+	_, err := m.old.Stat("partials/hero.php")
+	return err == nil
 }
 
-// heroOnListing gives the blog's banner the look of the old hero.
-func (m *siteMigration) heroOnListing() error {
-	if !m.blogHasHero() {
+// heroBanners are the engine's banners that the old site would have shown as a hero:
+// the blog listing's if it had one, and the not found page's.
+func (m *siteMigration) heroBanners() []string {
+	var banners []string
+	if m.oldBlog && m.blogHasHero() {
+		banners = append(banners, ".blog.collection-index .banner")
+	}
+	if m.hasHero() {
+		banners = append(banners, ".site.not-found .banner")
+	}
+	return banners
+}
+
+// bannerSelectors adds, next to each hero selector, the ones for the same part of the
+// banners. The small hero keeps its higher rank.
+func bannerSelectors(banners []string) func(string) string {
+	return func(list string) string {
+		parts := strings.Split(list, ",")
+		var added []string
+		for _, part := range parts {
+			found := heroStart.FindStringSubmatch(part)
+			if found == nil {
+				continue
+			}
+			rest := strings.TrimRight(part[len(found[0])-len(found[3]):], " \t\r\n")
+			rest = strings.NewReplacer(".hero-title", "h1", ".hero-text", ".subtitle").Replace(rest)
+			space := found[1][strings.LastIndexByte(found[1], '\n')+1:]
+			if strings.Contains(found[1], "\n") {
+				space = "\n" + space
+			}
+			for _, banner := range banners {
+				if found[2] != "" {
+					banner += ".banner"
+				}
+				added = append(added, space+banner+rest)
+			}
+		}
+		if added == nil {
+			return list
+		}
+		trimmed := strings.TrimRight(list, " \t\r\n")
+		return trimmed + "," + strings.Join(added, ",") + list[len(trimmed):]
+	}
+}
+
+// heroOnBanners gives those banners the look of the old hero.
+func (m *siteMigration) heroOnBanners() error {
+	banners := m.heroBanners()
+	if banners == nil {
 		return nil
 	}
 	for _, style := range append([]string{m.headSheet}, m.styles...) {
@@ -145,13 +171,16 @@ func (m *siteMigration) heroOnListing() error {
 		if err != nil {
 			return err
 		}
-		if changed := selectors(data, listingSelectors); !bytes.Equal(changed, data) {
+		if changed := selectors(data, bannerSelectors(banners)); !bytes.Equal(changed, data) {
 			if err := os.WriteFile(file, changed, 0o644); err != nil {
 				return err
 			}
 		}
 	}
-	m.report.note("the old blog listing had a hero; its styles now also apply to the listing's banner (set collections.blog.banner for its text). Posts show their title inside the article")
+	m.report.note("the styles of the old hero now also apply to: %s", strings.Join(banners, ", "))
+	if m.oldBlog && m.blogHasHero() {
+		m.report.note("set collections.blog.banner for the blog listing's heading text. Posts show their title inside the article")
+	}
 	return nil
 }
 

@@ -292,9 +292,6 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		}
 		if m.oldBlog {
 			layout = strings.Replace(layout, recentOneLine, "", 1) + blogLayout
-			if m.blogHasHero() {
-				layout += ".blog.collection-index .banner { text-align: center; }\n"
-			}
 			if class, _ := header["class"].(string); slices.Contains(strings.Fields(class), "fixed-top") {
 				layout += ".single-post .site-main { padding-top: 6.25rem; }\n"
 			}
@@ -310,6 +307,12 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		}
 		if fixed {
 			layout += clearance
+		}
+		for _, banner := range m.heroBanners() {
+			layout += banner + " { text-align: center; }\n"
+		}
+		if class, _ := header["class"].(string); slices.Contains(strings.Fields(class), "fixed-top") && !m.hasHero() {
+			layout += ".not-found .site-main { padding-top: 6.25rem; }\n"
 		}
 		if end["class"] != nil {
 			layout += ".site-footer > .container { width: auto; }\n"
@@ -395,9 +398,12 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		m.report.Notes = append(m.report.Notes, report.Notes...)
 	}
 	if m.oldBlog {
-		if err := errors.Join(m.renameInContent(), m.heroOnListing()); err != nil {
+		if err := m.renameInContent(); err != nil {
 			return err
 		}
+	}
+	if err := errors.Join(m.heroOnBanners(), m.currentLinks()); err != nil {
+		return err
 	}
 	return m.styleAttributes()
 }
@@ -465,11 +471,12 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .site-brand { text-decoration: none; }
 .site-brand > span[class] { display: inline-block; }
 :where(.site-nav ul, .pagination ul) { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
-[aria-current="page"] { font-weight: 700; }
-.article, .banner, .collection-item { padding-block: var(--space); }
+` + currentBold + `.article, .banner, .collection-item { padding-block: var(--space); }
 .with-sidebar { display: grid; gap: var(--space); }
 .pager { display: flex; justify-content: space-between; gap: var(--space); }
-.site-main { padding-bottom: var(--space); }
+/* The footer stays at the bottom of the window on a short page. */
+.site { display: flex; flex-direction: column; min-height: 100vh; }
+.site-main { flex: 1 0 auto; padding-bottom: var(--space); }
 .container > .section { padding-inline: 0; }
 .with-sidebar .section { padding-block: 0; }
 ` + recentOneLine + `@media (min-width: 48rem) {
@@ -487,6 +494,9 @@ const overlay = `.site-header.fixed { position: fixed; top: 0; left: 0; right: 0
 const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 .site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
 `
+
+// currentBold marks the current link where the old styles had no way of their own.
+const currentBold = "[aria-current=\"page\"] { font-weight: 700; }\n"
 
 // recentOneLine is the base layout's one-line recent list, which the old blog did not have.
 const recentOneLine = ".widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n"
