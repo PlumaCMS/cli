@@ -1,6 +1,9 @@
 package migrate
 
-import "testing"
+import (
+	"strings"
+	"testing"
+)
 
 func TestListingSelectors(t *testing.T) {
 	got := string(selectors([]byte("/* .hero */\n.hero.small-hero .hero-title {a:1}\n@media (x) {\n.hero::before, .card {b:2}\n}\n.heroic {c:3}\n"), listingSelectors))
@@ -30,5 +33,17 @@ func TestOldBlogParts(t *testing.T) {
 		if got := string(bloggerClasses([]byte(old))); got != want {
 			t.Errorf("%s: got %q, want %q", old, got, want)
 		}
+	}
+}
+
+func TestInlineStyles(t *testing.T) {
+	rules := &inlineRules{}
+	got := string(rules.apply([]byte(`<p title="a>b" style="color: red;">x</p><i class="icon" style="color: red"></i><img style="background: url('/assets/img/a.png')"/><b style="x:url(a.png)">y</b>`)))
+	want := `<p class="inline-1" title="a>b">x</p><i class="icon inline-1"></i><img class="inline-2"/><b style="x:url(a.png)">y</b>`
+	if got != want {
+		t.Errorf("got  %s\nwant %s", got, want)
+	}
+	if css := string(rules.css()); !strings.Contains(css, ".inline-1:not(#_) { color: red; }") || !strings.Contains(css, "url('../img/a.png')") {
+		t.Error(css)
 	}
 }

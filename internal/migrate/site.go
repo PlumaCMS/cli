@@ -389,9 +389,11 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		m.report.Notes = append(m.report.Notes, report.Notes...)
 	}
 	if m.oldBlog {
-		return errors.Join(m.renameInContent(), m.heroOnListing())
+		if err := errors.Join(m.renameInContent(), m.heroOnListing()); err != nil {
+			return err
+		}
 	}
-	return nil
+	return m.styleAttributes()
 }
 
 var location = regexp.MustCompile(`<loc>\s*(https?://[^/<\s]+)`)
