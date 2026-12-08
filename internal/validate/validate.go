@@ -95,6 +95,7 @@ func inspect(dir string, now time.Time) (*checker, error) {
 		c.checkLayouts()
 		c.checkEntries()
 		c.checkWidgets()
+		c.checkComponents()
 		c.checkReferences()
 		c.checkAssets()
 		c.checkRedirects()

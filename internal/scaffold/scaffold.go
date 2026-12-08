@@ -83,7 +83,7 @@ type newFile struct {
 // ignored keeps secrets (SEC-4) and leftovers out of version control.
 const ignored = "# Secrets stay out of the repository.\n.env\n.env.*\n!.env.example\n\n# Installed dependencies are not committed; the lock file is.\n/vendor/\n/node_modules/\n\n*.tmp\n.DS_Store\n"
 
-const example = "# Copy to .env and fill in. Never commit .env.\n# LW_SITE_URL=http://localhost:8000/\n"
+const example = "# Copy to .env and fill in. Never commit .env.\n# LW_SITE_URL=http://localhost:8000/\n\n# Mail, for forms. smtp or server.\n# LW_MAIL_PROVIDER=smtp\n# LW_MAIL_FROM=\"Site Name <website@example.com>\"\n# LW_MAIL_HOST=smtp.example.com\n# LW_MAIL_PORT=587\n# LW_MAIL_SECURE=tls\n# LW_MAIL_USER=\n# LW_MAIL_PASSWORD=\n"
 
 // Site creates a site in dir, which must be missing or empty. It returns the
 // files written.

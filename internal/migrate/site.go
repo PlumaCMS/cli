@@ -471,6 +471,14 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .skip-link { position: absolute; left: -999rem; }
 .header-extra { display: flex; align-items: center; gap: 0.5rem; }
 .skip-link:focus { left: var(--space); top: var(--space); }
+.form { display: flex; flex-wrap: wrap; gap: 1rem; }
+.field { flex: 1 1 100%; }
+.field.half { flex: 1 1 calc(50% - 1rem); min-width: 14rem; }
+.field label { display: block; }
+.field.checkbox label { display: inline; margin-inline-start: 0.35em; }
+.field .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field-error { margin: 0.25rem 0 0; font-weight: 700; }
+.form-status.error { font-weight: 700; }
 .site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
 .site-brand { text-decoration: none; }
 .site-brand > span[class] { display: inline-block; }
@@ -740,6 +748,9 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 			return err
 		}
 		p.Styles = []string{to}
+	}
+	if bytes.Contains(commentOnly.ReplaceAll(body, nil), []byte("<form")) {
+		m.report.note("%s has a form, which will send nothing; define it in components.form and write <lw-form name=\"...\"></lw-form> in its place", address)
 	}
 	if err := m.pageScripts(p, body, slug, address); err != nil {
 		return err

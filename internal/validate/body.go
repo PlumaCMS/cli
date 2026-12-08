@@ -68,7 +68,8 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 				}
 				headed = true
 			}
-			if strings.HasPrefix(t.Data, "lw-") && (t.Data != "lw-year" || len(t.Attr) > 0) {
+			form := t.Data == "lw-form" && len(t.Attr) == 1 && t.Attr[0].Key == "name"
+			if strings.HasPrefix(t.Data, "lw-") && !form && (t.Data != "lw-year" || len(t.Attr) > 0) {
 				add("content", "unknown element <"+t.Data+">: no contract is defined for it")
 			}
 			hasAlt := false

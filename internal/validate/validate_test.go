@@ -361,3 +361,22 @@ func TestColorSchemeNeedsItsScript(t *testing.T) {
 		}
 	}
 }
+
+func TestForms(t *testing.T) {
+	root, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	c := &checker{root: root}
+	write(t, c.root, "content/a.html", `<lw-form name="contact"></lw-form><lw-form name="contact"></lw-form><lw-form name="gone"></lw-form>`)
+	c.site = object{"components": object{"form": object{"contact": object{"fields": []any{object{"name": "a"}, object{"name": "a"}}}}}}
+	c.entries = []entry{{dir: ".", url: "/", data: object{"source": "content/a.html"}}}
+	c.checkComponents()
+	if len(c.findings) != 3 {
+		t.Errorf("want a repeated field, a repeated form and an unknown form; got %v", c.findings)
+	}
+	issues, _ := checkBody([]byte(`<lw-form name="contact"></lw-form>`), false)
+	if len(issues) != 0 {
+		t.Error(issues)
+	}
+}

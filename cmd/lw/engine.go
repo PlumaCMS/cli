@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"slices"
 	"sort"
 	"syscall"
 	"time"
@@ -69,6 +70,12 @@ func runEngine(lang, command string, args []string, out, errOut io.Writer) int {
 	} else if _, err := validate.Site(args[0], time.Now()); err != nil {
 		fmt.Fprintln(errOut, "lw:", err)
 		return 2
+	}
+	for _, name := range validate.Components(args[0]) {
+		if !slices.Contains(e.Components, name) {
+			fmt.Fprintf(errOut, "lw: the site uses the %s component, which the %s engine does not implement\n", name, e.Lang)
+			return 1
+		}
 	}
 	cmd := exec.Command(argv[0], argv[1:]...)
 	cmd.Stdin, cmd.Stdout, cmd.Stderr = os.Stdin, out, errOut

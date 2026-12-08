@@ -26,6 +26,8 @@ type Engine struct {
 	Lang     string              `json:"lang"`
 	Spec     string              `json:"specVersion"`
 	Commands map[string][]string `json:"commands"`
+	// Components the engine implements (CMP-4).
+	Components []string `json:"components"`
 }
 
 // Load reads the manifest in dir.

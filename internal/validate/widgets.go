@@ -52,6 +52,9 @@ func (c *checker) fragment(file, at, rel, use string) {
 	case err != nil:
 		c.fail(file, "SOT-5", "%s: %s: %v", at, rel, cause(err))
 	default:
+		if use != heroUse && bytes.Contains(raw, []byte("<lw-form")) {
+			c.fail(rel, "CMP-1", "a form goes in a page body or hero, not in %s", use)
+		}
 		c.checkHTML(rel, raw, use == heroUse)
 		if use == brandUse || use == extraUse {
 			c.checkHeaderHTML(rel, raw, use == brandUse)
