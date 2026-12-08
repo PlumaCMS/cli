@@ -120,6 +120,7 @@ type page struct {
 type siteMigration struct {
 	headSheet string         // the stylesheet made from what the old header wrote
 	ownBorder bool           // the old styles define --border
+	renamed   []string       // old classes renamed because the standard uses their names
 	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
 	tailNames []string       // partials pages include after their content, which belong to the layout
 	tail      []byte         // the buttons among them, for the footer
@@ -214,7 +215,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if err != nil {
 			return err
 		}
-		if err := errors.Join(blog.Put("redirectQuery", "article"), m.blogBanner(blog), blog.Put("areas", []map[string]any{{"area": "blog-sidebar", "location": []string{"index"}}, {"area": "blog-after", "position": "below", "location": []string{"single"}}}), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
+		if err := errors.Join(blog.Put("redirectQuery", "article"), m.blogBanner(blog), m.blogPageSize(blog), blog.Put("areas", []map[string]any{{"area": "blog-sidebar", "location": []string{"index"}}, {"area": "blog-after", "position": "below", "location": []string{"single"}}}), collections.Put("blog", blog), config.Put("collections", collections)); err != nil {
 			return err
 		}
 	} else {
@@ -282,8 +283,20 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			border = "var(--border)" // the old styles define their own; the base theme's token would win otherwise
 		}
 		layout := structure + strings.ReplaceAll(menu, "BORDER", border)
-		if hasSymbols {
-			layout += symbols
+		switch {
+		case hasSymbols:
+			layout += strings.ReplaceAll(symbols, "FONT", "Material Symbols Outlined")
+		case m.oldBlog && slices.ContainsFunc(m.styles, func(s string) bool { return strings.Contains(s, "family=Material+Icons") }):
+			layout += strings.ReplaceAll(symbols, "FONT", "Material Icons")
+		}
+		if m.oldBlog {
+			layout = strings.Replace(layout, recentOneLine, "", 1) + blogLayout
+			if m.blogHasHero() {
+				layout += ".blog.collection-index .banner { text-align: center; }\n"
+			}
+			if class, _ := header["class"].(string); slices.Contains(strings.Fields(class), "fixed-top") {
+				layout += ".single-post .site-main { padding-top: 6.25rem; }\n"
+			}
 		}
 		switch {
 		case header["class"] != nil && m.navWrapper() == "container":
@@ -348,7 +361,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		widgets["blog-sidebar"] = []map[string]any{
 			{"type": "recent", "title": "Recent Posts", "collection": "blog", "count": 5},
 			{"type": "terms", "title": "Categories", "collection": "blog", "taxonomy": "category", "showCounts": true},
-			{"type": "terms", "title": "Topics", "collection": "blog", "taxonomy": "tag"},
+			{"type": "terms", "title": "Tags", "collection": "blog", "taxonomy": "tag"},
 		}
 		widgets["blog-after"] = []map[string]any{
 			{"type": "recent", "title": "Recent Posts", "collection": "blog", "count": 5},
@@ -374,6 +387,9 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			return fmt.Errorf("blog: %w", err)
 		}
 		m.report.Notes = append(m.report.Notes, report.Notes...)
+	}
+	if m.oldBlog {
+		return errors.Join(m.renameInContent(), m.heroOnListing())
 	}
 	return nil
 }
@@ -424,8 +440,7 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .site-main { padding-bottom: var(--space); }
 .container > .section { padding-inline: 0; }
 .with-sidebar .section { padding-block: 0; }
-.widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (min-width: 48rem) {
+` + recentOneLine + `@media (min-width: 48rem) {
 .with-sidebar { grid-template-columns: 14rem minmax(0, 1fr); }
 .with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
@@ -441,10 +456,28 @@ const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 .site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
 `
 
+// recentOneLine is the base layout's one-line recent list, which the old blog did not have.
+const recentOneLine = ".widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n"
+
+// blogLayout restores what the old blog's markup did without a rule of its own.
+const blogLayout = `.container.with-sidebar { margin-inline: auto; }
+.widget.term-list[data-taxonomy] ul { margin: 0; padding: 0; list-style: none; }
+.terms p[data-taxonomy] { font-size: 0; }
+.terms p[data-taxonomy] a, .terms p[data-taxonomy]::before { font-size: 0.875rem; }
+.terms p[data-taxonomy] a { text-decoration: none; }
+.terms p[data-taxonomy="category"] a { color: inherit; }
+.meta:has(> time ~ span) { font-size: 0; gap: 1rem; }
+.meta > time, .meta > span { font-size: 0.9rem; }
+.pagination ul { margin: 0; padding: 0; }
+.single-post .after > .container { padding-inline: 0; }
+`
+
 // ownBar is for an old menu that held a container inside its bar, as the engine's header
 // does: the old styles lay it out, so only the engine's own spacing is taken away.
 const ownBar = `.site-header > .container { padding-block: 0; gap: 0; }
-.site-header .site-nav { flex: 1 1 auto; display: flex; }
+.site-header .site-nav { flex: 1 1 auto; }
+/* Wide screens only: this rank would otherwise keep the narrow-screen menu open. */
+@media (min-width: 769px) { .site-header .site-nav { display: flex; } }
 .site-header .site-nav ul { flex-wrap: nowrap; gap: 0; }
 `
 
@@ -466,7 +499,7 @@ header.site-header { display: flex; flex-wrap: wrap; align-items: center; justif
 
 // symbols puts the icons the old blog had in its markup back, in the site's own
 // icon font, so only one icon font is loaded.
-const symbols = `.meta time::before, .meta span::before, .back a::before, .more a::after, .terms p::before { font-family: "Material Symbols Outlined"; font-weight: normal; font-style: normal; font-size: 1.2em; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; vertical-align: -0.2em; margin-inline: 0 0.35em; }
+const symbols = `.meta time::before, .meta span::before, .back a::before, .more a::after, .terms p::before { font-family: "FONT"; font-weight: normal; font-style: normal; font-size: 1.2em; line-height: 1; letter-spacing: normal; text-transform: none; white-space: nowrap; vertical-align: -0.2em; margin-inline: 0 0.35em; }
 .meta time::before { content: "calendar_today"; }
 .meta span::before { content: "person"; }
 .back a::before { content: "arrow_back"; }
@@ -816,6 +849,11 @@ func (m *siteMigration) copyAssets() error {
 				m.report.note("%s styled the old header's inner wrapper or footer id; those selectors now name the standard header container and footer", p)
 				data = mapped
 			}
+			// With the old blog component, a standard article class in the old styles
+			// belonged to something else, and would now restyle every post.
+			if m.oldBlog {
+				data = m.renameClashes(data)
+			}
 			// Only a site that had the old blog component styled its classes.
 			if mapped := bloggerClasses(data); m.oldBlog && !bytes.Equal(mapped, data) {
 				m.report.note("%s styled the old blog's classes; its selectors were rewritten to the standard ones", p)
@@ -1114,6 +1152,18 @@ func (m *siteMigration) footer() (bool, error) {
 // bloggerClass pairs a class of the old Blogger component with the standard
 // selector that matches the same part of the engine's markup. Longer ones first.
 var bloggerPairs = []struct{ old, now string }{
+	{".post-footer .post-category", `.terms [data-taxonomy="category"]`},
+	{".post-footer .post-tags", `.terms [data-taxonomy="tag"]`},
+	{".post-footer .category-link", `.terms [data-taxonomy="category"] a`},
+	{".post-footer .post-tag", `.terms [data-taxonomy="tag"] a`},
+	{".post-footer > .back-link", ".back a"},
+	{".post-footer .back-link", ".back a"},
+	{".widget-categories .widget-list-item", `.widget.term-list[data-taxonomy="category"] li`},
+	{".widget-recent-posts .widget-list-item", ".widget.recent li"},
+	{".widget-list-item + .widget-list-item", `:is(.widget.recent, .widget.term-list[data-taxonomy="category"]) li + li`},
+	{".pagination .active .page-link", ".pagination a[aria-current]"},
+	{".pagination .disabled .page-link", ".pagination a.disabled"},
+	{".pagination .page-link", ".pagination a"},
 	{".blog-pagination .page-item.active .page-link", ".pagination a[aria-current]"},
 	{".blog-pagination .page-item.disabled .page-link", ".pagination a.disabled"},
 	{".page-item.active .page-link", ".pagination a[aria-current]"},
@@ -1135,11 +1185,15 @@ var bloggerPairs = []struct{ old, now string }{
 	{".post-excerpt", ".collection-item > p:not(.meta)"},
 	{".post-content", ".article-body"},
 	{".post-footer", ".terms"},
-	{".post-category", ".terms p"},
-	{".post-tags", ".terms p"},
-	{".category-link", ".terms a"},
-	{".post-tag", ".terms a"},
-	{".blog-article", ".article"},
+	{".post-category", `.terms [data-taxonomy="category"]`},
+	{".post-tags", `.terms [data-taxonomy="tag"]`},
+	{".category-link", `.terms [data-taxonomy="category"] a`},
+	{".post-tag", `.terms [data-taxonomy="tag"] a`},
+	{".read-more-link", ".more a"},
+	{".back-link", ".back a"},
+	// The old card held the article. The engine's article spans the page, so the card is
+	// its container, or the article itself where widgets sit beside it.
+	{".blog-article", ":is(.article > .container, .with-sidebar > .article)"},
 	{".blog-layout", ".with-sidebar"},
 	{".blog-wrap", ".with-sidebar"},
 	{".blog-grid", ".with-sidebar"},
@@ -1152,6 +1206,7 @@ var bloggerPairs = []struct{ old, now string }{
 	{".widget-count", ".widget .count"},
 	{".widget-categories", `.widget.term-list[data-taxonomy="category"]`},
 	{".widget-tag-cloud", `.widget.term-list[data-taxonomy="tag"]`},
+	{".widget-recent-posts", ".widget.recent"},
 	{".widget-tags", `.widget.term-list[data-taxonomy="tag"] ul`},
 	{".widget-tag", `.widget.term-list[data-taxonomy="tag"] li a`},
 	{".banner-title", ".banner h1"},

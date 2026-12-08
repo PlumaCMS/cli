@@ -1,0 +1,34 @@
+package migrate
+
+import "testing"
+
+func TestListingSelectors(t *testing.T) {
+	got := string(selectors([]byte("/* .hero */\n.hero.small-hero .hero-title {a:1}\n@media (x) {\n.hero::before, .card {b:2}\n}\n.heroic {c:3}\n"), listingSelectors))
+	want := "/* .hero */\n.hero.small-hero .hero-title,\n.blog.collection-index .banner.banner h1 {a:1}\n@media (x) {\n.hero::before, .card,\n.blog.collection-index .banner::before {b:2}\n}\n.heroic {c:3}\n"
+	if got != want {
+		t.Errorf("got:\n%s\nwant:\n%s", got, want)
+	}
+}
+
+func TestRenameClashes(t *testing.T) {
+	m := &siteMigration{report: &Report{}}
+	got := string(m.renameClashes([]byte(".article-header, .article.collection > a {x:1}\n.article-meta {y:2}\n")))
+	if want := ".page-article-header, .page-article.page-collection > a {x:1}\n.article-meta {y:2}\n"; got != want {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}
+
+func TestOldBlogParts(t *testing.T) {
+	for old, want := range map[string]string{
+		".post-footer .post-tags {":                `.terms [data-taxonomy="tag"] {`,
+		".pagination .page-link {":                 ".pagination a {",
+		".read-more-link:hover {":                  ".more a:hover {",
+		".widget-list-item + .widget-list-item {":  `:is(.widget.recent, .widget.term-list[data-taxonomy="category"]) li + li {`,
+		".widget-categories .widget-list-item a {": `.widget.term-list[data-taxonomy="category"] li a {`,
+		".blog-article {":                          ":is(.article > .container, .with-sidebar > .article) {",
+	} {
+		if got := string(bloggerClasses([]byte(old))); got != want {
+			t.Errorf("%s: got %q, want %q", old, got, want)
+		}
+	}
+}
