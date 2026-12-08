@@ -336,6 +336,10 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 	if err := config.Put("styles", styles); err != nil {
 		return err
 	}
+	// A file the whole site loads is not listed again on a page.
+	for _, u := range m.order {
+		m.pages[u].Scripts = slices.DeleteFunc(m.pages[u].Scripts, func(s string) bool { return slices.Contains(m.scripts, s) })
+	}
 	pages := jsonfile.New()
 	for _, u := range m.order {
 		p := m.pages[u]
@@ -724,7 +728,7 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		m.report.note("%s: %d block(s) of PHP were removed; search the new files for \"PHP removed\"", address, removed)
 	}
 
-	// Inline styles move to a stylesheet of the page's own; inline scripts cannot move.
+	// Inline styles and scripts move to files of the page's own.
 	var css bytes.Buffer
 	for _, s := range styleElement.FindAllSubmatch(full, -1) {
 		css.Write(bytes.TrimSpace(s[1]))
@@ -737,10 +741,8 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		}
 		p.Styles = []string{to}
 	}
-	for _, s := range scriptTag.FindAllSubmatch(body, -1) {
-		if sourceAttr.Match(s[1]) || !bytes.Contains(s[1], []byte("json")) {
-			m.report.note("%s: a script in the page was removed", address)
-		}
+	if err := m.pageScripts(p, body, slug, address); err != nil {
+		return err
 	}
 
 	// Whatever came before <main> with a heading of its own is the page's hero.

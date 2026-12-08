@@ -93,6 +93,9 @@ func (c *checker) checkAssets() {
 				if slices.Contains(list(c.site, field), v) {
 					c.fail(e.file, "SOT-3", "%s/%s/%d repeats a site-wide file; remove it", e.at, field, i)
 				}
+				if field == "scripts" && strings.HasPrefix(s, "https://") {
+					continue // AST-7
+				}
 				c.checkRef(e.file, 0, fmt.Sprintf("%s/%s/%d", e.at, field, i), s, true)
 			}
 		}
