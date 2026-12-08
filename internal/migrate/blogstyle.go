@@ -112,14 +112,14 @@ func (m *siteMigration) hasHero() bool {
 }
 
 // heroBanners are the engine's banners that the old site would have shown as a hero:
-// the blog listing's if it had one, and the not found page's.
+// the blog listing's if it had one, a docs collection's, and the not found page's.
 func (m *siteMigration) heroBanners() []string {
 	var banners []string
 	if m.oldBlog && m.blogHasHero() {
 		banners = append(banners, ".blog.collection-index .banner")
 	}
 	if m.hasHero() {
-		banners = append(banners, ".site.not-found .banner")
+		banners = append(banners, ".site.not-found .banner", ".docs.collection-index .banner", ".docs.term-index .banner")
 	}
 	return banners
 }

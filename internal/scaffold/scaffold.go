@@ -236,17 +236,7 @@ func Page(dir string, o PageOptions) ([]string, error) {
 		return nil, err
 	}
 	if o.Nav {
-		var nav []json.RawMessage
-		if raw, ok := s.site.Values["navigation"]; ok {
-			if err := json.Unmarshal(raw, &nav); err != nil {
-				return nil, fmt.Errorf("navigation: %w", err)
-			}
-		}
-		item, err := jsonfile.Marshal(link{url})
-		if err != nil {
-			return nil, err
-		}
-		if err := s.site.Put("navigation", append(nav, item)); err != nil {
+		if err := s.addNav(url); err != nil {
 			return nil, err
 		}
 	}

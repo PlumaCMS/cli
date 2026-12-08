@@ -126,6 +126,35 @@ func create(args []string, out, errOut io.Writer) int {
 			files, err := scaffold.Post(*site, o)
 			return files, *site, err
 		}
+	case "collection":
+		var o scaffold.CollectionOptions
+		site := flags.String("site", ".", "site directory")
+		flags.StringVar(&o.Title, "title", "", "title (default from the id)")
+		flags.StringVar(&o.Description, "description", "", "one sentence about the collection")
+		flags.StringVar(&o.Path, "path", "", "URL path (default /<id>/)")
+		flags.StringVar(&o.Layout, "layout", "blog", "blog or docs")
+		flags.StringVar(&o.GroupBy, "group-by", "", "docs only: taxonomy that groups the navigation")
+		flags.StringVar(&o.Listing, "listing", "", "docs only: list (default) or topics")
+		flags.BoolVar(&o.Nav, "nav", false, "add to the main navigation")
+		flags.Func("taxonomy", "id or id=Title, may be repeated", func(v string) error {
+			o.Taxonomies = append(o.Taxonomies, v)
+			return nil
+		})
+		run = func(id string) ([]string, string, error) {
+			o.ID = id
+			files, err := scaffold.Collection(*site, o)
+			return files, *site, err
+		}
+	case "term":
+		var o scaffold.TermOptions
+		site := flags.String("site", ".", "site directory")
+		flags.StringVar(&o.Taxonomy, "taxonomy", "category", "taxonomy id in site.json")
+		flags.StringVar(&o.Slug, "slug", "", "URL slug (default from the label)")
+		run = func(label string) ([]string, string, error) {
+			o.Label = label
+			files, err := scaffold.NewTerm(*site, o)
+			return files, *site, err
+		}
 	default:
 		fmt.Fprint(errOut, usage)
 		return 2

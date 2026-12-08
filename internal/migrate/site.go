@@ -190,6 +190,10 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if err != nil {
 			return err
 		}
+		if p == "public/assets/theme/tokens.css" {
+			// The old styles are light only. Dark values would darken form controls on them.
+			data, _, _ = bytes.Cut(data, []byte("\n/* Dark values."))
+		}
 		return m.save(p, data)
 	})
 	if err := errors.Join(err, os.RemoveAll(empty)); err != nil {
@@ -283,7 +287,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		if m.ownBorder {
 			border = "var(--border)" // the old styles define their own; the base theme's token would win otherwise
 		}
-		layout := structure + strings.ReplaceAll(menu, "BORDER", border)
+		layout := structure + docsLayout + strings.ReplaceAll(menu, "BORDER", border)
 		switch {
 		case hasSymbols:
 			layout += strings.ReplaceAll(symbols, "FONT", "Material Symbols Outlined")
@@ -312,7 +316,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			layout += banner + " { text-align: center; }\n"
 		}
 		if class, _ := header["class"].(string); slices.Contains(strings.Fields(class), "fixed-top") && !m.hasHero() {
-			layout += ".not-found .site-main { padding-top: 6.25rem; }\n"
+			layout += ".not-found .site-main, .collection-index .site-main, .term-index .site-main { padding-top: 6.25rem; }\n"
 		}
 		if end["class"] != nil {
 			layout += ".site-footer > .container { width: auto; }\n"
@@ -502,6 +506,34 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 const overlay = `.site-header.fixed { position: fixed; top: 0; left: 0; right: 0; z-index: 100; background-color: inherit; }
 `
 
+// docsLayout lays out a docs collection, which an older site had no styles for.
+const docsLayout = `nav.sidebar > p { margin: 0 0 0.25rem; font-weight: 700; }
+nav.sidebar > ul { margin: 0 0 1rem; padding: 0; list-style: none; }
+nav.sidebar > ul a { color: inherit; text-decoration: none; }
+nav.sidebar > ul a:hover { text-decoration: underline; }
+nav.sidebar > ul a[aria-current="page"] { font-weight: 700; }
+.docs .with-sidebar > .side, .docs nav.sidebar, .pager { font-size: 0.875rem; }
+.docs .side .widget h2 { font-size: 1rem; }
+.docs .with-sidebar > .article { margin: 0 0 2rem; min-width: 0; }
+.pager { margin-top: 1.5rem; }
+.pager a { max-width: 45%; text-decoration: none; }
+.pager a:hover { text-decoration: underline; }
+@media (min-width: 48rem) { .docs .container.with-sidebar:not(.trailing) { grid-template-columns: 16rem minmax(0, 1fr); } }
+@media (max-width: 47.99rem) { .docs .with-sidebar:not(.trailing) > :is(.article, .section) { order: -1; } }
+.filter { box-sizing: border-box; width: 100%; margin-bottom: 1rem; padding: 0.375rem 0.75rem; font: inherit; color: var(--bs-body-color, #212529); background-color: var(--bs-body-bg, #fff); border: 1px solid var(--bs-border-color, #dee2e6); border-radius: var(--bs-border-radius, 0.375rem); }
+.collection-home { display: block; margin-bottom: 1rem; color: inherit; font-weight: 700; text-decoration: none; }
+.topics { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 18rem), 1fr)); gap: 1.5rem; }
+.topic { padding: 1.5rem; border: 1px solid rgba(0, 0, 0, 0.1); border-radius: 0.75rem; }
+.topic h2 { margin: 0 0 0.75rem; font-size: 1.2rem; }
+.topic h2 a { color: inherit; text-decoration: none; }
+.topic ul { margin: 0; padding: 0; list-style: none; }
+.topic li a { display: block; padding-block: 0.25rem; text-decoration: none; }
+.topic .more { margin: 0.75rem 0 0; }
+.docs .site-main > .container:not(.with-sidebar) { padding-top: 2rem; }
+.docs .container.with-sidebar { padding-top: 2rem; }
+.docs.term-index .banner .meta, .docs.term-index .banner .meta a { color: inherit; }
+`
+
 // clearance keeps content and link targets out from under a fixed header.
 const clearance = `html:has(.site-header.fixed) { scroll-padding-top: 6rem; }
 .site-header.fixed ~ .site-main > .article, .site-header.fixed ~ .site-main > .banner, .site-header.fixed ~ .site-main > .container { padding-top: 6rem; }
@@ -514,7 +546,7 @@ const currentBold = "[aria-current=\"page\"] { font-weight: 700; }\n"
 const recentOneLine = ".widget.recent li a { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }\n"
 
 // blogLayout restores what the old blog's markup did without a rule of its own.
-const blogLayout = `.container.with-sidebar { margin-inline: auto; }
+const blogLayout = `.container.with-sidebar.trailing { margin-inline: auto; }
 .widget.term-list[data-taxonomy] ul { margin: 0; padding: 0; list-style: none; }
 .terms p[data-taxonomy] { font-size: 0; }
 .terms p[data-taxonomy] a, .terms p[data-taxonomy]::before { font-size: 0.875rem; }
@@ -575,6 +607,14 @@ button.menu-button { appearance: none; -webkit-appearance: none; box-shadow: non
 .has-menu .site-header > .container { height: auto; padding-block: 0.75rem; row-gap: 0.5rem; }
 .has-menu .site-header .header-extra { order: 2; margin-left: auto; }
 .has-menu .site-header .menu-button { order: 3; }
+.has-menu .site-header > .container { width: 100%; padding-inline: 1rem; column-gap: 0.75rem; }
+.has-menu .site-header .site-brand { flex: 1 1 0; min-width: 0; margin: 0; }
+.has-menu .site-header .site-brand img { max-width: 100%; height: auto; }
+@media (max-width: 480px) {
+.has-menu .site-header > .container { column-gap: 0.5rem; padding-inline: 0.75rem; }
+.has-menu .site-header .header-extra > * { margin: 0; }
+.has-menu .site-header .header-extra a, .has-menu .site-header .menu-button { padding: 0.35rem 0.7rem; font-size: 0.875rem; }
+}
 }
 `
 
@@ -1252,9 +1292,9 @@ var bloggerPairs = []struct{ old, now string }{
 	// The old card held the article. The engine's article spans the page, so the card is
 	// its container, or the article itself where widgets sit beside it.
 	{".blog-article", ":is(.article > .container, .with-sidebar > .article)"},
-	{".blog-layout", ".with-sidebar"},
-	{".blog-wrap", ".with-sidebar"},
-	{".blog-grid", ".with-sidebar"},
+	{".blog-layout", ".with-sidebar.trailing"},
+	{".blog-wrap", ".with-sidebar.trailing"},
+	{".blog-grid", ".with-sidebar.trailing"},
 	{".blog-content", ".collection"},
 	{".blog-posts", ".collection"},
 	{".blog-sidebar", ".sidebar"},

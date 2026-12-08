@@ -22,12 +22,15 @@ const usage = `Usage:
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--date] [--draft] [--order n]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
+  lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
+                 [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]
+  lw create term <label> [--site .] [--taxonomy category] [--slug]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
   lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
-create makes a new site, page or collection article.
+create makes a new site, page, collection, article or taxonomy term.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
 serve, link and build are run by a registered engine; --lang picks one if there are several.
 validate checks a site against the LW CMS specification.

@@ -14,6 +14,15 @@ func (c *checker) checkLayouts() {
 		if group := str(col, "groupBy"); group != "" && (!docs || !uses(col, group)) {
 			c.fail("site.json", "COL-3", "collection %s: groupBy needs the docs layout and a taxonomy the collection uses", id)
 		}
+		topics := str(col, "listing") == "topics"
+		if _, set := col["listing"]; set && !docs {
+			c.fail("site.json", "COL-9", "collection %s: listing is for the docs layout", id)
+		} else if topics && str(col, "groupBy") == "" {
+			c.fail("site.json", "COL-9", "collection %s: a topics listing needs groupBy", id)
+		}
+		if _, set := col["perTopic"]; set && !topics {
+			c.fail("site.json", "COL-9", "collection %s: perTopic is only for a topics listing", id)
+		}
 		if _, set := col["pageSize"]; set && docs {
 			c.fail("site.json", "COL-7", "collection %s: a docs collection is not paginated; remove pageSize", id)
 		}

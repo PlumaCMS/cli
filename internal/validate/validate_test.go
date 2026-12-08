@@ -109,6 +109,7 @@ func TestViolations(t *testing.T) {
 		{"docs without order", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","title":"Blog"`), "COL-1", "order"},
 		{"order on a blog", "content/blog/index.json", sub(index, `"title"`, `"order":1,"title"`), "COL-2", "only docs"},
 		{"group on a blog", "site.json", sub(site, `"title":"Blog"`, `"groupBy":"tag","title":"Blog"`), "COL-3", "groupBy"},
+		{"topics without groups", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","listing":"topics","title":"Blog"`), "COL-9", "groupBy"},
 		{"page slug", "content/blog/index.json", strings.Replace(index, `"post"`, `"page"`, 1), "COL-8", "page numbers"},
 		{"page taxonomy", "site.json", sub(site, `"name":"S"`, `"taxonomies":{"page":{"title":"P","terms":{}}},"name":"S"`), "COL-8", "page numbers"},
 		{"paged docs", "site.json", sub(site, `"title":"Blog"`, `"layout":"docs","pageSize":2,"title":"Blog"`), "COL-7", "pageSize"},
