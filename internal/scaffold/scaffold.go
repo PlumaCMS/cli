@@ -559,6 +559,11 @@ func engineFiles(o SiteOptions) ([]newFile, error) {
 	if err != nil {
 		return nil, err
 	}
+	// Keeps .env, site.json and vendor/ unreachable when the web root is above public/.
+	deny, err := engines.ReadFile("engines/php/root.htaccess")
+	if err != nil {
+		return nil, err
+	}
 
-	return []newFile{{"composer.json", []byte(composer)}, {"public/index.php", []byte(index)}, {"public/.htaccess", rules}}, nil
+	return []newFile{{"composer.json", []byte(composer)}, {"public/index.php", []byte(index)}, {"public/.htaccess", rules}, {".htaccess", deny}}, nil
 }

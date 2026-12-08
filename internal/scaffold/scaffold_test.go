@@ -232,4 +232,7 @@ func TestEngineRulesMatchTheEngine(t *testing.T) {
 	if rules := read(t, dir, "public/.htaccess"); !strings.Contains(rules, "RewriteRule ^ index.php [L]") {
 		t.Errorf("public/.htaccess:\n%s", rules)
 	}
+	if rules := read(t, dir, ".htaccess"); !strings.Contains(rules, "RewriteRule !^public(/|$) - [F]") {
+		t.Errorf(".htaccess:\n%s", rules)
+	}
 }
