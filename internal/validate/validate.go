@@ -8,8 +8,10 @@ import (
 	"fmt"
 	"io/fs"
 	"os"
+	"path"
 	"path/filepath"
 	"reflect"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -174,10 +176,23 @@ func (c *checker) load(rel string, schema *jsonschema.Schema) object {
 	return obj
 }
 
+var wrongType = regexp.MustCompile(`^got (object|array|string|number|boolean|null), want (object|array|string|number|boolean|integer)$`)
+
+var shapes = map[string]string{"object": "an object {...}", "array": "a list [...]", "string": "text in quotes",
+	"number": "a number", "integer": "a whole number", "boolean": "true or false", "null": "null"}
+
 func (c *checker) schemaErrors(file string, e *jsonschema.ValidationError) {
 	if len(e.Causes) == 0 {
 		at := "/" + strings.Join(e.InstanceLocation, "/")
-		c.fail(file, "schema", "%s: %s", at, e.ErrorKind.LocalizedString(message.NewPrinter(language.English)))
+		text := e.ErrorKind.LocalizedString(message.NewPrinter(language.English))
+		// "got object, want array" reads as a riddle.
+		if found := wrongType.FindStringSubmatch(text); found != nil {
+			text = fmt.Sprintf("must be %s, not %s", shapes[found[2]], shapes[found[1]])
+		}
+		if file == "site.json" && at == "/footer" {
+			text += "; footer holds groups of links, while extra, class and scrollTop go in footerOptions"
+		}
+		c.fail(file, "schema", "%s: %s", at, text)
 		return
 	}
 	for _, cause := range e.Causes {
@@ -372,6 +387,18 @@ func (c *checker) checkReferences() {
 	}
 }
 
+// listing names the JSON file an unused content file would be listed in.
+func (c *checker) listing(rel string) string {
+	collections := obj(c.site, "collections")
+	for _, id := range keys(collections) {
+		index := str(obj(collections, id), "index")
+		if dir := path.Dir(index); index != "" && strings.HasPrefix(rel, dir+"/") {
+			return index + ` as a "source"`
+		}
+	}
+	return "site.json"
+}
+
 // checkUnlisted finds content files that no entry refers to.
 func (c *checker) checkUnlisted() {
 	content := filepath.Join(c.root, "content")
@@ -387,7 +414,7 @@ func (c *checker) checkUnlisted() {
 			return err
 		}
 		if rel = filepath.ToSlash(rel); c.sources[rel] == "" {
-			c.fail(rel, "content", "not listed in site.json or any index.json")
+			c.fail(rel, "content", "nothing uses this file: list it in %s, or delete it", c.listing(rel))
 		}
 		return nil
 	})

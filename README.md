@@ -35,8 +35,9 @@ first. Registering an engine lets `lw` run its commands, so add only engines you
 ## Create
 
 ```bash
-lw create site my-site --name "My Site" --description "What it is." --author "Your Name"
-cd my-site
+lw create site my-site --name "My Site" --description "What it is." --author "Your Name" --engine php
+cd my-site                                # --engine adds composer.json and runs composer install
+lw create engine php                      # the same for a site made without an engine
 lw create page /about/ --title "About" --nav
 lw create post "Hello World"
 lw create post "Git Tips" --tag git --category Engineering --new-terms

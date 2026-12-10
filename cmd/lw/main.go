@@ -18,7 +18,8 @@ const usage = `Usage:
   lw [--lang=php] serve <site> [port]
   lw [--lang=php] link <site> <url>
   lw [--lang=php] build <site> <output>
-  lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php]
+  lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php] [--no-install]
+  lw create engine php [--site .] [--no-install]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--author] [--date] [--draft] [--order n]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]

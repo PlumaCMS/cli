@@ -93,9 +93,20 @@ func (c *checker) checkTaxonomies() {
 			for _, v := range list(used, name) {
 				term, _ := v.(string)
 				if _, ok := declared[term]; !ok {
-					c.fail(e.file, "TAX-3", "%s/terms: %s %q is not declared in site.json", e.at, name, term)
+					c.fail(e.file, "TAX-3", "%s/terms: %s %q is not declared in site.json, which holds each term's label once; declare it with: lw create term %q --taxonomy %s", e.at, name, term, labelFor(term), name)
 				}
 			}
 		}
 	}
+}
+
+// labelFor guesses a label that gives back the slug.
+func labelFor(slug string) string {
+	words := strings.Split(slug, "-")
+	for i, w := range words {
+		if w != "" {
+			words[i] = strings.ToUpper(w[:1]) + w[1:]
+		}
+	}
+	return strings.Join(words, " ")
 }

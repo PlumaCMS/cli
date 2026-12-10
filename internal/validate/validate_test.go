@@ -83,7 +83,7 @@ func TestViolations(t *testing.T) {
 		{"link to future post", "site.json", sub(site, `{"href":"/"}`, `{"href":"/blog/later"}`), "SOT-5", "not"},
 		{"missing body", "content/blog/index.json", sub(index, "post.html", "gone.html"), "content", "gone.html"},
 		{"escaping source", "content/blog/index.json", sub(index, "post.html", "../../x.html"), "FS-1", "inside"},
-		{"unlisted file", "content/stray.html", "<p></p>", "content", "not listed"},
+		{"unlisted file", "content/stray.html", "<p></p>", "content", "nothing uses this file"},
 		{"script", "content/home.html", "<script>x()</script>", "content", "<script>"},
 		{"handler", "content/home.html", `<p onclick="x()">a</p>`, "content", "onclick"},
 		{"php", "content/home.html", `<a href="<?php echo X ?>">a</a>`, "content", "server code"},

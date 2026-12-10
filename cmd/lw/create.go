@@ -56,6 +56,9 @@ func create(args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("create "+args[0], flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	var run func(arg string) ([]string, string, error)
+	// For commands that add an engine: the directory to install in, after writing.
+	var packages string
+	var noInstall *bool
 
 	switch args[0] {
 	case "site":
@@ -67,9 +70,21 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.Author, "author", "", "author name")
 		flags.StringVar(&o.Timezone, "timezone", localZone(), "IANA time zone for publishing dates")
 		flags.StringVar(&o.Engine, "engine", "", "engine to deploy with, such as php: adds composer.json and an entry point")
+		noInstall = flags.Bool("no-install", false, "with --engine: do not run composer install")
 		run = func(dir string) ([]string, string, error) {
 			files, err := scaffold.Site(dir, o)
+			if o.Engine != "" {
+				packages = dir
+			}
 			return files, dir, err
+		}
+	case "engine":
+		site := flags.String("site", ".", "site directory")
+		noInstall = flags.Bool("no-install", false, "do not run composer install")
+		run = func(lang string) ([]string, string, error) {
+			files, err := scaffold.Engine(*site, lang)
+			packages = *site
+			return files, *site, err
 		}
 	case "page":
 		var o scaffold.PageOptions
@@ -173,6 +188,12 @@ func create(args []string, out, errOut io.Writer) int {
 	fmt.Fprintf(out, "in %s:\n", dir)
 	for _, f := range files {
 		fmt.Fprintf(out, "  %s\n", f)
+	}
+	if packages != "" && !*noInstall {
+		return install(packages, out, errOut)
+	}
+	if args[0] == "site" && packages == "" {
+		fmt.Fprintf(out, "no engine added: to deploy with Composer, run `lw create engine php --site %s`\n", dir)
 	}
 	return 0
 }
