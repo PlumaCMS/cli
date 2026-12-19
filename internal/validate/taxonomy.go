@@ -101,7 +101,7 @@ func (c *checker) checkTaxonomies() {
 			for _, v := range list(used, name) {
 				term, _ := v.(string)
 				if _, ok := declared[term]; !ok {
-					c.fail(e.file, "TAX-3", "%s/terms: %s %q is not declared in site.json, which holds each term's label once; declare it with: lw create term %q --taxonomy %s", e.at, name, term, labelFor(term), name)
+					c.fail(e.file, "TAX-3", "%s/terms: %s %q is not declared in site.json, which holds each term's label once; declare it with: pluma create term %q --taxonomy %s", e.at, name, term, labelFor(term), name)
 				}
 			}
 		}

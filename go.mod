@@ -1,4 +1,4 @@
-module github.com/DevShedLabs/lwcms-cli
+module github.com/PlumaCMS/cli
 
 go 1.26.3
 

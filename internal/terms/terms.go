@@ -8,7 +8,7 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
 )
 
 var separators = regexp.MustCompile(`[^a-z0-9]+`)

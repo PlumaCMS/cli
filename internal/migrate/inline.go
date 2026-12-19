@@ -16,7 +16,7 @@ import (
 
 	tokens "golang.org/x/net/html"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
 )
 
 const inlineSheet = "/assets/css/inline.css"

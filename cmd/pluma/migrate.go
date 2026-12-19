@@ -6,8 +6,8 @@ import (
 	"io"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/migrate"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/migrate"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 // migrateSite creates a new site from an old one, then reports what is left to do.
@@ -31,7 +31,7 @@ func migrateSite(args []string, out, errOut io.Writer) int {
 	}
 	report, err := migrate.Site(from, output, o)
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	fmt.Fprintf(out, "created %s: %d files. %s was not changed.\n", output, len(report.Written), from)
@@ -40,7 +40,7 @@ func migrateSite(args []string, out, errOut io.Writer) int {
 	}
 	findings, err := validate.Site(output, time.Now())
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	failed := 0
@@ -49,7 +49,7 @@ func migrateSite(args []string, out, errOut io.Writer) int {
 			failed++
 		}
 	}
-	fmt.Fprintf(out, "%d review notes. Validation: %d errors, %d warnings (lw validate %s)\n",
+	fmt.Fprintf(out, "%d review notes. Validation: %d errors, %d warnings (pluma validate %s)\n",
 		len(report.Notes), failed, len(findings)-failed, output)
 	return 0
 }

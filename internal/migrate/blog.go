@@ -17,8 +17,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
-	"github.com/DevShedLabs/lwcms-cli/internal/terms"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/terms"
 )
 
 type person struct {

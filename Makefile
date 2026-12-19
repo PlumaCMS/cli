@@ -1,4 +1,4 @@
-SPEC ?= ../LWCMS
+SPEC ?= ../PlumaSpec
 
 .PHONY: schemas build install test check
 
@@ -14,13 +14,13 @@ schemas:
 	sh internal/theme/history.sh $(SPEC) > internal/theme/history.txt
 
 build: schemas
-	go build -o lw ./cmd/lw
+	go build -o pluma ./cmd/pluma
 
 test: schemas
-	LW_SPEC=$(abspath $(SPEC)) go test ./...
+	PLUMA_SPEC=$(abspath $(SPEC)) go test ./...
 
 install: schemas
-	go install ./cmd/lw
+	go install ./cmd/pluma
 
 check: build
-	./lw validate $(SPEC)/examples/basic
+	./pluma validate $(SPEC)/examples/basic

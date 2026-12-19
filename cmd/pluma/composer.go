@@ -27,7 +27,7 @@ func install(dir string, out, errOut io.Writer) int {
 	}
 	fmt.Fprintln(out, "running composer install")
 	if err := composer(dir, out, errOut); err != nil {
-		fmt.Fprintf(errOut, "lw: composer install failed (%v); the site will not run until it succeeds in %s\n", err, dir)
+		fmt.Fprintf(errOut, "pluma: composer install failed (%v); the site will not run until it succeeds in %s\n", err, dir)
 		return 1
 	}
 	fmt.Fprintln(out, "commit composer.json and composer.lock, never vendor/")

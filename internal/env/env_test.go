@@ -10,9 +10,9 @@ import (
 )
 
 func TestSharedCases(t *testing.T) {
-	spec := os.Getenv("LW_SPEC")
+	spec := os.Getenv("PLUMA_SPEC")
 	if spec == "" {
-		t.Skip("LW_SPEC is not set")
+		t.Skip("PLUMA_SPEC is not set")
 	}
 	data, err := os.ReadFile(filepath.Join(spec, "conformance", "env.json"))
 	if err != nil {

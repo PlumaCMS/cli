@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
+	"github.com/PlumaCMS/cli/internal/scaffold"
 )
 
 func site(t *testing.T, config string, files map[string]string) string {
@@ -66,7 +66,7 @@ func TestUpdateKeepsEdits(t *testing.T) {
 	if _, err := Update(dir, Options{Force: true, Now: now}); err != nil {
 		t.Fatal(err)
 	}
-	if read(t, dir, ".lw-backup/20261218-010203/tokens.css") != ":root { --mine: 1; }" {
+	if read(t, dir, ".pluma-backup/20261218-010203/tokens.css") != ":root { --mine: 1; }" {
 		t.Error("no copy of the edited file")
 	}
 	if changes, err := Update(dir, Options{}); err != nil || len(changes) != 0 {

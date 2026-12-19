@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 func TestSite(t *testing.T) {
@@ -70,7 +70,7 @@ func TestSite(t *testing.T) {
 			t.Errorf("must not contain %q", bad)
 		}
 	}
-	if left, _ := filepath.Glob(filepath.Join(root, ".lw-migrate-*")); len(left) != 0 {
+	if left, _ := filepath.Glob(filepath.Join(root, ".pluma-migrate-*")); len(left) != 0 {
 		t.Errorf("work directory left behind: %v", left)
 	}
 	if _, err := Site(old, out, SiteOptions{}); err == nil {
@@ -96,7 +96,7 @@ func TestSiteWithEngine(t *testing.T) {
 	if _, err := Site(old, out, SiteOptions{Name: "N", Description: "D", URL: "https://example.com/", Language: "en", Timezone: "UTC", Engine: "php"}); err != nil {
 		t.Fatal(err)
 	}
-	for file, want := range map[string]string{"composer.json": "lwcms/engine-php", "public/index.php": "vendor/autoload.php"} {
+	for file, want := range map[string]string{"composer.json": "plumacms/engine-php", "public/index.php": "vendor/autoload.php"} {
 		data, err := os.ReadFile(filepath.Join(out, file))
 		if err != nil || !strings.Contains(string(data), want) {
 			t.Errorf("%s: %v\n%s", file, err, data)

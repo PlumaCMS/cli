@@ -8,8 +8,8 @@ import (
 	"net/url"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/generate"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/generate"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 type generator func(dir string, now time.Time, force bool) (*generate.Result, []validate.Finding, error)
@@ -23,7 +23,7 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("generate "+kind, flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	site := flags.String("site", ".", "site directory")
-	force := flags.Bool("force", false, "replace a file that lw did not write")
+	force := flags.Bool("force", false, "replace a file that pluma did not write")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -38,11 +38,11 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 				fmt.Fprintf(errOut, "error   %s  [%s] %s\n", f.File, f.Rule, f.Message)
 			}
 		}
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 1
 	}
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	fmt.Fprintf(out, "wrote %s for %s\n", result.File, result.Base)

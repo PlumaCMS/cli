@@ -1,5 +1,5 @@
 // Package engine finds and describes the engines a user has registered. It knows
-// nothing about any engine beyond its lw-engine.json manifest.
+// nothing about any engine beyond its pluma-engine.json manifest.
 package engine
 
 import (
@@ -15,10 +15,10 @@ import (
 
 	"github.com/santhosh-tekuri/jsonschema/v6"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/spec"
+	"github.com/PlumaCMS/cli/internal/spec"
 )
 
-const manifestName = "lw-engine.json"
+const manifestName = "pluma-engine.json"
 
 // Engine is a registered engine and its manifest.
 type Engine struct {
@@ -56,7 +56,7 @@ func Load(dir string) (*Engine, error) {
 		return nil, fmt.Errorf("%s: %w", filepath.Join(abs, manifestName), err)
 	}
 	if e.Spec != spec.Version {
-		return nil, fmt.Errorf("engine %s targets spec %s; this lw supports %s", e.Lang, e.Spec, spec.Version)
+		return nil, fmt.Errorf("engine %s targets spec %s; this pluma supports %s", e.Lang, e.Spec, spec.Version)
 	}
 	return e, nil
 }
@@ -76,13 +76,13 @@ func (e *Engine) Command(name string, args []string) ([]string, error) {
 
 // registry is the user's list of engine directories, keyed by lang.
 func registry() (string, map[string]string, error) {
-	dir := os.Getenv("LW_CONFIG_DIR")
+	dir := os.Getenv("PLUMA_CONFIG_DIR")
 	if dir == "" {
 		base, err := os.UserConfigDir()
 		if err != nil {
 			return "", nil, err
 		}
-		dir = filepath.Join(base, "lw")
+		dir = filepath.Join(base, "pluma")
 	}
 	file := filepath.Join(dir, "engines.json")
 	list := map[string]string{}
@@ -139,7 +139,7 @@ func Find(lang string) (*Engine, error) {
 	sort.Strings(langs)
 	switch {
 	case len(langs) == 0:
-		return nil, errors.New("no engine is registered; run `lw engine add <engine directory>`")
+		return nil, errors.New("no engine is registered; run `pluma engine add <engine directory>`")
 	case lang == "" && len(langs) > 1:
 		return nil, fmt.Errorf("choose an engine with --lang: %s", strings.Join(langs, ", "))
 	case lang == "":

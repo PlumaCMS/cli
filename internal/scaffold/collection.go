@@ -8,8 +8,8 @@ import (
 	"slices"
 	"strings"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
-	"github.com/DevShedLabs/lwcms-cli/internal/terms"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/terms"
 )
 
 // CollectionOptions describes a new collection.
@@ -158,7 +158,7 @@ func NewTerm(dir string, o TermOptions) ([]string, error) {
 		return nil, err
 	}
 	if _, ok := all.Values[o.Taxonomy]; !ok {
-		return nil, fmt.Errorf("site.json has no taxonomy %q; lw create collection --taxonomy declares one", o.Taxonomy)
+		return nil, fmt.Errorf("site.json has no taxonomy %q; pluma create collection --taxonomy declares one", o.Taxonomy)
 	}
 	t, err := all.Child(o.Taxonomy)
 	if err != nil {

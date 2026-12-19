@@ -7,7 +7,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 var day = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
@@ -194,7 +194,7 @@ func TestDocsEntries(t *testing.T) {
 func TestEngineSite(t *testing.T) {
 	dir := newSite(t, SiteOptions{Name: "My Site!", Description: "D", Engine: "php"})
 	manifest := read(t, dir, "composer.json")
-	for _, want := range []string{`"lw-site/my-site"`, `"lwcms/engine-php": "*"`, "git@github.com:DevShedLabs/lwcms-php.git"} {
+	for _, want := range []string{`"pluma-site/my-site"`, `"plumacms/engine-php": "*"`, "git@github.com:PlumaCMS/PHP.git"} {
 		if !strings.Contains(manifest, want) {
 			t.Errorf("composer.json lacks %q:\n%s", want, manifest)
 		}
@@ -221,12 +221,12 @@ func TestEngineRulesMatchTheEngine(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	theirs, err := os.ReadFile("../../../LWCMS-PHP/templates/htaccess")
+	theirs, err := os.ReadFile("../../../PlumaPHP/templates/htaccess")
 	if err != nil {
 		t.Skip("the PHP engine is not next to this repository")
 	}
 	if string(ours) != string(theirs) {
-		t.Error("engines/php/htaccess differs from LWCMS-PHP/templates/htaccess; copy the engine's file here")
+		t.Error("engines/php/htaccess differs from PlumaPHP/templates/htaccess; copy the engine's file here")
 	}
 	dir := newSite(t, SiteOptions{Name: "N", Description: "D", Engine: "php"})
 	if rules := read(t, dir, "public/.htaccess"); !strings.Contains(rules, "RewriteRule ^ index.php [L]") {

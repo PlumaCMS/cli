@@ -1,4 +1,4 @@
-// Command lw is the Pluma CMS command line tool.
+// Command pluma is the Pluma CMS command line tool.
 package main
 
 import (
@@ -9,30 +9,30 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/migrate"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/migrate"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 const usage = `Usage:
-  lw engine add <engine directory> | lw engine list
-  lw [--lang=php] serve <site> [port]
-  lw [--lang=php] link <site> <url>
-  lw [--lang=php] build <site> <output>
-  lw create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php] [--no-install]
-  lw create engine php [--site .] [--no-install]
-  lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
-  lw create post <title> [--site .] [--collection blog] [--slug] [--author] [--date] [--draft] [--order n]
+  pluma engine add <engine directory> | pluma engine list
+  pluma [--lang=php] serve <site> [port]
+  pluma [--lang=php] link <site> <url>
+  pluma [--lang=php] build <site> <output>
+  pluma create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php] [--no-install]
+  pluma create engine php [--site .] [--no-install]
+  pluma create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
+  pluma create post <title> [--site .] [--collection blog] [--slug] [--author] [--date] [--draft] [--order n]
                  [--subtitle x] [--summary x]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
-  lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
+  pluma create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
                  [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]
-  lw create term <label> [--site .] [--taxonomy category] [--slug] [--description]
-  lw docs sync <markdown folder> [--site .] [--collection docs] [--split '##'] [--check]
-  lw theme update [--site .] [--check] [--force]
-  lw generate sitemap|robots [--site .] [--force]
-  lw validate [--json] [directory]
-  lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
-  lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
+  pluma create term <label> [--site .] [--taxonomy category] [--slug] [--description]
+  pluma docs sync <markdown folder> [--site .] [--collection docs] [--split '##'] [--check]
+  pluma theme update [--site .] [--check] [--force]
+  pluma generate sitemap|robots [--site .] [--force]
+  pluma validate [--json] [directory]
+  pluma migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
+  pluma migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
 create makes a new site, page, collection, article or taxonomy term.
 docs sync builds a docs collection from Markdown, replacing only what it generated.
@@ -56,7 +56,7 @@ func run(args []string, out, errOut io.Writer) int {
 		}
 	}
 	if lang != "" {
-		fmt.Fprintln(errOut, "lw: --lang applies only to serve, link and build")
+		fmt.Fprintln(errOut, "pluma: --lang applies only to serve, link and build")
 		return 2
 	}
 	if len(args) >= 1 && args[0] == "docs" {
@@ -100,7 +100,7 @@ func run(args []string, out, errOut io.Writer) int {
 	}
 	findings, err := validate.Site(dir, time.Now())
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	failed, warned := 0, 0
@@ -114,7 +114,7 @@ func run(args []string, out, errOut io.Writer) int {
 	if *asJSON {
 		b, err := validate.MarshalFindings(findings)
 		if err != nil {
-			fmt.Fprintln(errOut, "lw:", err)
+			fmt.Fprintln(errOut, "pluma:", err)
 			return 2
 		}
 		fmt.Fprintln(out, string(b))
@@ -154,7 +154,7 @@ func migrateBlog(args []string, out, errOut io.Writer) int {
 	}
 	report, err := migrate.Blog(*from, *to, *collection, *dryRun)
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	verb := "wrote"

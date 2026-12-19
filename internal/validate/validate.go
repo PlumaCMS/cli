@@ -20,7 +20,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/spec"
+	"github.com/PlumaCMS/cli/internal/spec"
 )
 
 const (

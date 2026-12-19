@@ -8,11 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/docs"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/docs"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
-// docsCommand runs `lw docs sync <folder>`.
+// docsCommand runs `pluma docs sync <folder>`.
 func docsCommand(args []string, out, errOut io.Writer) int {
 	if len(args) == 0 || args[0] != "sync" {
 		fmt.Fprint(errOut, usage)
@@ -41,7 +41,7 @@ func docsCommand(args []string, out, errOut io.Writer) int {
 	}
 	report, err := docs.Sync(*site, from, o)
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	for _, group := range []struct {
@@ -68,7 +68,7 @@ func docsCommand(args []string, out, errOut io.Writer) int {
 	}
 	findings, err := validate.Site(*site, time.Now())
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	code := 0

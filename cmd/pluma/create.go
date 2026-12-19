@@ -9,8 +9,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/scaffold"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 // parseOne parses flags that may come before or after a single argument.
@@ -28,7 +28,7 @@ func parseOne(flags *flag.FlagSet, args []string) (string, error) {
 	}
 	if len(found) != 1 {
 		err := fmt.Errorf("%s needs exactly one argument, got %d", flags.Name(), len(found))
-		fmt.Fprintln(flags.Output(), "lw:", err)
+		fmt.Fprintln(flags.Output(), "pluma:", err)
 		return "", err
 	}
 	return found[0], nil
@@ -185,7 +185,7 @@ func create(args []string, out, errOut io.Writer) int {
 	}
 	files, dir, err := run(arg)
 	if err != nil {
-		fmt.Fprintln(errOut, "lw:", err)
+		fmt.Fprintln(errOut, "pluma:", err)
 		return 2
 	}
 	fmt.Fprintf(out, "in %s:\n", dir)
@@ -196,7 +196,7 @@ func create(args []string, out, errOut io.Writer) int {
 		return install(packages, out, errOut)
 	}
 	if args[0] == "site" && packages == "" {
-		fmt.Fprintf(out, "no engine added: to deploy with Composer, run `lw create engine php --site %s`\n", dir)
+		fmt.Fprintf(out, "no engine added: to deploy with Composer, run `pluma create engine php --site %s`\n", dir)
 	}
 	return 0
 }

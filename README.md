@@ -1,51 +1,51 @@
-# LW CLI
+# Pluma CLI
 
 Part of Pluma CMS. The specification, quick start and roadmap are in
-[lwcms-spec](https://github.com/DevShedLabs/lwcms-spec).
+[spec](https://github.com/PlumaCMS/spec).
 
 Command line tool for Pluma CMS. It works from the specification and depends on no engine.
 
 ## Build
 
-Needs Go and a checkout of the LWCMS specification project beside this one.
+Needs Go and a checkout of the PlumaSpec specification project beside this one.
 
 ```bash
 make build                 # copies schemas and starter files, builds ./lw
 make test
 make check                 # validates the spec's example site
-make build SPEC=/path/to/LWCMS
+make build SPEC=/path/to/PlumaSpec
 ```
 
 ## Quick start
 
 ```bash
-make install                              # puts lw in your Go bin directory
-lw engine add /path/to/LWCMS-PHP          # once
-lw create site my-site --name "My Site" --description "What it is."
-lw link my-site http://localhost/my-site/public/
+make install                              # puts pluma in your Go bin directory
+pluma engine add /path/to/PlumaPHP          # once
+pluma create site my-site --name "My Site" --description "What it is."
+pluma link my-site http://localhost/my-site/public/
 ```
 
 ## Engines
 
-`lw` has no engine of its own. `serve <site> [port]`, `link <site> <url>` and
-`build <site> <output>` are run by an engine you register, described by its `lw-engine.json`.
-With several registered, pick one: `lw --lang=php build my-site my-deploy`. `build` validates
-first. Registering an engine lets `lw` run its commands, so add only engines you trust.
+`pluma` has no engine of its own. `serve <site> [port]`, `link <site> <url>` and
+`build <site> <output>` are run by an engine you register, described by its `pluma-engine.json`.
+With several registered, pick one: `pluma --lang=php build my-site my-deploy`. `build` validates
+first. Registering an engine lets `pluma` run its commands, so add only engines you trust.
 
 ## Create
 
 ```bash
-lw create site my-site --name "My Site" --description "What it is." --author "Your Name" --engine php
+pluma create site my-site --name "My Site" --description "What it is." --author "Your Name" --engine php
 cd my-site                                # --engine adds composer.json and runs composer install
-lw create engine php                      # the same for a site made without an engine
-lw create page /about/ --title "About" --nav
-lw create post "Hello World" --summary "The excerpt on the blog index"
-lw create post "Git Tips" --tag git --category Engineering --new-terms
-lw create collection docs --layout docs --group-by section
-lw create term "Getting Started" --taxonomy section --description "First steps"
-lw docs sync ../my-guides --split '##'   # docs articles from Markdown
-lw theme update --check          # what an update of the base theme would change
-lw validate
+pluma create engine php                      # the same for a site made without an engine
+pluma create page /about/ --title "About" --nav
+pluma create post "Hello World" --summary "The excerpt on the blog index"
+pluma create post "Git Tips" --tag git --category Engineering --new-terms
+pluma create collection docs --layout docs --group-by section
+pluma create term "Getting Started" --taxonomy section --description "First steps"
+pluma docs sync ../my-guides --split '##'   # docs articles from Markdown
+pluma theme update --check          # what an update of the base theme would change
+pluma validate
 ```
 
 New files are never written over existing ones, and a URL that is already in use is refused.
@@ -62,21 +62,21 @@ Secrets go in `.env`, which new sites ignore in Git; `.env.example` lists what a
 ## Sitemap and robots.txt
 
 ```bash
-lw generate sitemap [--site my-site]
+pluma generate sitemap [--site my-site]
 ```
 
 Writes `public/sitemap.xml` from a site that passes validation, using `site.url`. Drafts,
 future-dated posts, `index: false` and pages with a canonical elsewhere are left out. Run it again
-after content changes, including on the day a scheduled post goes public. A sitemap that `lw`
+after content changes, including on the day a scheduled post goes public. A sitemap that `pluma`
 did not write is kept unless you pass `--force`.
 
-`lw generate robots` writes `public/robots.txt`, pointing to the sitemap, the same way. The PHP
+`pluma generate robots` writes `public/robots.txt`, pointing to the sitemap, the same way. The PHP
 engine serves both live, so generate them only for static hosting or to override the engine.
 
 ## Use
 
 ```bash
-lw validate [--json] [directory]
+pluma validate [--json] [directory]
 ```
 
 Exit status: 0 passed, 1 failed, 2 could not run.
@@ -84,7 +84,7 @@ Exit status: 0 passed, 1 failed, 2 could not run.
 ### Migrate a whole site
 
 ```bash
-lw migrate ~/www/example.com -o ~/www/example.new --name "Example"
+pluma migrate ~/www/example.com -o ~/www/example.new --name "Example"
 ```
 
 Creates a new site and leaves the old one untouched. It expects `public/` and, if present,
@@ -108,7 +108,7 @@ to need work.
 ## Migrate a Blogger blog
 
 ```bash
-lw migrate blog --from path/to/public/blog --to path/to/site [--collection blog] [--dry-run]
+pluma migrate blog --from path/to/public/blog --to path/to/site [--collection blog] [--dry-run]
 ```
 
 The destination needs a `site.json` that defines the collection. The source is never changed,
@@ -134,11 +134,11 @@ PHP is never executed and existing files are never overwritten.
 ## Limits
 
 A pass means only that the checks above passed. Unchecked rules are tracked in `ROADMAP.md` in
-the LWCMS specification project.
+the PlumaSpec specification project.
 
 ## Docs from Markdown
 
-`lw docs sync <folder>` builds a docs collection from the folder's `.md` files. Edit only the
+`pluma docs sync <folder>` builds a docs collection from the folder's `.md` files. Edit only the
 Markdown and run it again. `--check` reports without writing, and exits 1 if the site is out of date.
 
 | In the Markdown | In the collection |

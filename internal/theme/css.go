@@ -80,6 +80,6 @@ func topUp(have []byte, want string) ([]byte, int) {
 	if count == 0 {
 		return have, 0
 	}
-	out := strings.TrimRight(string(have), "\n") + "\n\n/* Added by lw theme update. */\n" + add.String()
+	out := strings.TrimRight(string(have), "\n") + "\n\n/* Added by pluma theme update. */\n" + add.String()
 	return []byte(out), count
 }

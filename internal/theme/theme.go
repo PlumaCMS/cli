@@ -16,8 +16,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/migrate"
-	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
+	"github.com/PlumaCMS/cli/internal/migrate"
+	"github.com/PlumaCMS/cli/internal/scaffold"
 )
 
 //go:embed history.txt
@@ -35,7 +35,7 @@ type Change struct {
 	File, What string
 }
 
-// layoutStart opens the layout file that `lw migrate` writes.
+// layoutStart opens the layout file that `pluma migrate` writes.
 const layoutStart = "/* Layout only:"
 
 const dark = "\n/* Dark values."
@@ -102,7 +102,7 @@ func Update(dir string, o Options) ([]Change, error) {
 			changes = append(changes, Change{file, "skipped: it has been edited. Move your changes to custom.css, or use --force"})
 			continue
 		case !released(name, have):
-			backup := path.Join(".lw-backup", o.Now.Format("20060102-150405"), name)
+			backup := path.Join(".pluma-backup", o.Now.Format("20060102-150405"), name)
 			what = "replaced; your edited copy is at " + backup
 			if !o.Check {
 				if err := write(root, backup, have); err != nil {

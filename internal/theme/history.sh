@@ -1,6 +1,6 @@
 #!/bin/sh
 # Lists the hash of every version of the base theme files in the spec's history, so that
-# `lw theme update` can tell an old, untouched file from an edited one. Trailing blank
+# `pluma theme update` can tell an old, untouched file from an edited one. Trailing blank
 # lines are ignored. A migrated site's tokens.css has no dark values, so that form counts too.
 cd "$1" || exit 1
 for name in theme.css tokens.css menu.js scheme.js; do

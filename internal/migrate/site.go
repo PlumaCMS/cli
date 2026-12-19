@@ -17,8 +17,8 @@ import (
 
 	tokens "golang.org/x/net/html"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
-	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/scaffold"
 )
 
 // SiteOptions describes the site a migration creates. Empty values are worked
@@ -63,7 +63,7 @@ func Site(from, output string, o SiteOptions) (*Report, error) {
 		return nil, fmt.Errorf("%s has no public directory", from)
 	}
 
-	work, err := os.MkdirTemp(parent, ".lw-migrate-*")
+	work, err := os.MkdirTemp(parent, ".pluma-migrate-*")
 	if err != nil {
 		return nil, err
 	}
@@ -529,7 +529,7 @@ const features = `.form { display: flex; flex-wrap: wrap; gap: 1rem; }
 .widget.recent li:has(> .meta) { flex-wrap: wrap; }
 `
 
-// LayoutRules are the rules `lw theme update` may add to a migrated site's layout.css.
+// LayoutRules are the rules `pluma theme update` may add to a migrated site's layout.css.
 // General page shaping is left out, because it could change how the site looks.
 func LayoutRules() string {
 	return features + docsLayout
@@ -725,7 +725,7 @@ func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
 			return nil
 		}
 		removed++
-		return []byte("<!-- PHP removed by lw migrate -->\n")
+		return []byte("<!-- PHP removed by pluma migrate -->\n")
 	})
 	return out, removed
 }
@@ -1208,7 +1208,7 @@ func (m *siteMigration) footerParts() (map[string]any, error) {
 		}
 		if end := bytes.LastIndex(bytes.ToLower(out), []byte("</footer>")); end >= 0 {
 			rest = clean(commentOnly.ReplaceAll(pageEnd.ReplaceAll(out[end+len("</footer>"):], nil), nil))
-			rest = bytes.TrimSpace(bytes.ReplaceAll(rest, []byte("<!-- PHP removed by lw migrate -->"), nil))
+			rest = bytes.TrimSpace(bytes.ReplaceAll(rest, []byte("<!-- PHP removed by pluma migrate -->"), nil))
 		}
 	}
 	// Buttons that pages included after their content, such as one back to the top.

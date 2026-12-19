@@ -10,7 +10,7 @@ import (
 	"regexp"
 	"strings"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/env"
+	"github.com/PlumaCMS/cli/internal/env"
 )
 
 var (

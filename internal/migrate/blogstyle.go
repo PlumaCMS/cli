@@ -10,7 +10,7 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/jsonfile"
+	"github.com/PlumaCMS/cli/internal/jsonfile"
 )
 
 var (

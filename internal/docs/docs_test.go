@@ -8,8 +8,8 @@ import (
 	"testing"
 	"time"
 
-	"github.com/DevShedLabs/lwcms-cli/internal/scaffold"
-	"github.com/DevShedLabs/lwcms-cli/internal/validate"
+	"github.com/PlumaCMS/cli/internal/scaffold"
+	"github.com/PlumaCMS/cli/internal/validate"
 )
 
 func put(t *testing.T, name, data string) {

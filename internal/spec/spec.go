@@ -16,7 +16,7 @@ var files embed.FS
 // Version is the specification version this tool implements.
 const Version = "0.1"
 
-const base = "https://lwcms.invalid/"
+const base = "https://pluma.invalid/"
 
 // Schemas are the compiled documents a site is validated against.
 type Schemas struct {
