@@ -66,10 +66,12 @@ type taxonomy struct {
 
 type entry struct {
 	Title       string  `json:"title"`
+	Subtitle    string  `json:"subtitle,omitempty"`
 	Source      string  `json:"source"`
 	Hero        string  `json:"hero,omitempty"`
 	Order       *int    `json:"order,omitempty"`
 	Description string  `json:"description,omitempty"`
+	Summary     string  `json:"summary,omitempty"`
 	Author      *person `json:"author,omitempty"`
 	Published   string  `json:"published,omitempty"`
 	Draft       bool    `json:"draft,omitempty"`
@@ -254,6 +256,7 @@ type Term struct {
 type PostOptions struct {
 	Title, Slug, Collection string
 	Author                  string // omitted when it is the site's
+	Subtitle, Summary       string
 	Draft                   bool
 	Date                    time.Time
 	Terms                   []Term
@@ -331,7 +334,7 @@ func Post(dir string, o PostOptions) ([]string, error) {
 			used[t.Taxonomy] = append(used[t.Taxonomy], slug)
 		}
 	}
-	item := entry{Title: o.Title, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft, Terms: used}
+	item := entry{Title: o.Title, Subtitle: o.Subtitle, Summary: o.Summary, Source: source, Published: o.Date.Format("2006-01-02"), Draft: o.Draft, Terms: used}
 	if docs {
 		item.Published = ""
 		if item.Order = o.Order; item.Order == nil {

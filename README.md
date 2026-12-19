@@ -39,7 +39,7 @@ lw create site my-site --name "My Site" --description "What it is." --author "Yo
 cd my-site                                # --engine adds composer.json and runs composer install
 lw create engine php                      # the same for a site made without an engine
 lw create page /about/ --title "About" --nav
-lw create post "Hello World"
+lw create post "Hello World" --summary "The excerpt on the blog index"
 lw create post "Git Tips" --tag git --category Engineering --new-terms
 lw create collection docs --layout docs --group-by section
 lw create term "Getting Started" --taxonomy section --description "First steps"

@@ -22,6 +22,7 @@ const usage = `Usage:
   lw create engine php [--site .] [--no-install]
   lw create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
   lw create post <title> [--site .] [--collection blog] [--slug] [--author] [--date] [--draft] [--order n]
+                 [--subtitle x] [--summary x]
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
                  [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]

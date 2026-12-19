@@ -104,6 +104,8 @@ func create(args []string, out, errOut io.Writer) int {
 		flags.StringVar(&o.Slug, "slug", "", "URL slug (default from the title)")
 		flags.StringVar(&o.Collection, "collection", "blog", "collection id in site.json")
 		flags.StringVar(&o.Author, "author", "", "author name (default the site's)")
+		flags.StringVar(&o.Subtitle, "subtitle", "", "a line under the title")
+		flags.StringVar(&o.Summary, "summary", "", "the excerpt on the index, and the description for search engines")
 		flags.BoolVar(&o.Draft, "draft", false, "keep the post private")
 		flags.Func("order", "position in a docs collection (default: last)", func(v string) error {
 			n, err := strconv.Atoi(v)
