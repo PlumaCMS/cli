@@ -236,3 +236,16 @@ func TestEngineRulesMatchTheEngine(t *testing.T) {
 		t.Errorf(".htaccess:\n%s", rules)
 	}
 }
+
+func TestSiteInNewRepository(t *testing.T) {
+	dir := t.TempDir()
+	os.Mkdir(filepath.Join(dir, ".git"), 0o755)
+	os.WriteFile(filepath.Join(dir, ".DS_Store"), nil, 0o644)
+	o := SiteOptions{Name: "N", Description: "D"}
+	if _, err := Site(dir, o); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := Site(dir, o); err == nil || !strings.Contains(err.Error(), "is not empty") {
+		t.Errorf("a folder with a site in it was accepted: %v", err)
+	}
+}

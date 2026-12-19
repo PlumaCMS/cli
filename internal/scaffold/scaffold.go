@@ -114,10 +114,15 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 	if _, err := validate.Location(o.Timezone); err != nil {
 		return nil, err
 	}
-	if entries, err := os.ReadDir(dir); err == nil && len(entries) > 0 {
-		return nil, fmt.Errorf("%s is not empty", dir)
-	} else if err != nil && !errors.Is(err, fs.ErrNotExist) {
+	entries, err := os.ReadDir(dir)
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
 		return nil, err
+	}
+	for _, e := range entries {
+		// A fresh repository and Finder's metadata are not site content.
+		if e.Name() != ".git" && e.Name() != ".DS_Store" {
+			return nil, fmt.Errorf("%s is not empty: it holds %s", dir, e.Name())
+		}
 	}
 
 	site := jsonfile.New()
