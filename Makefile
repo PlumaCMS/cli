@@ -11,6 +11,7 @@ schemas:
 	cp $(SPEC)/examples/basic/public/assets/js/custom.js internal/scaffold/starter/js/
 	cp $(SPEC)/examples/basic/public/assets/favicon.svg internal/scaffold/starter/
 	cp $(SPEC)/examples/basic/public/assets/theme/*.css $(SPEC)/examples/basic/public/assets/theme/*.js internal/scaffold/starter/theme/
+	sh internal/theme/history.sh $(SPEC) > internal/theme/history.txt
 
 build: schemas
 	go build -o lw ./cmd/lw

@@ -43,6 +43,7 @@ lw create post "Hello World"
 lw create post "Git Tips" --tag git --category Engineering --new-terms
 lw create collection docs --layout docs --group-by section
 lw create term "Getting Started" --taxonomy section --description "First steps"
+lw theme update --check          # what an update of the base theme would change
 lw validate
 ```
 

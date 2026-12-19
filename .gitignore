@@ -2,3 +2,4 @@
 # Copied from the LWCMS spec project by `make schemas`. Never edit or commit.
 /internal/spec/schemas/*.json
 /internal/scaffold/starter/
+/internal/theme/history.txt

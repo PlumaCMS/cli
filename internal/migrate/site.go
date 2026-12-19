@@ -496,15 +496,7 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .skip-link { position: absolute; left: -999rem; }
 .header-extra { display: flex; align-items: center; gap: 0.5rem; }
 .skip-link:focus { left: var(--space); top: var(--space); }
-.form { display: flex; flex-wrap: wrap; gap: 1rem; }
-.field { flex: 1 1 100%; }
-.field.half { flex: 1 1 calc(50% - 1rem); min-width: 14rem; }
-.field label { display: block; }
-.field.checkbox label { display: inline; margin-inline-start: 0.35em; }
-.field .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.field-error { margin: 0.25rem 0 0; font-weight: 700; }
-.form-status.error { font-weight: 700; }
-.site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
+` + features + `.site-header .container { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--space); padding-block: var(--space); }
 .site-brand { text-decoration: none; }
 .site-brand > span[class] { display: inline-block; }
 :where(.site-nav ul, .pagination ul) { display: flex; flex-wrap: wrap; gap: var(--space); margin: 0; padding: 0; list-style: none; }
@@ -521,6 +513,27 @@ const structure = `/* Layout only: this site's look comes from its earlier style
 .with-sidebar.trailing { grid-template-columns: minmax(0, 1fr) 16rem; }
 }
 `
+
+// features styles what the engine generates, which an older site's own styles cannot
+// have known about.
+const features = `.form { display: flex; flex-wrap: wrap; gap: 1rem; }
+.field { flex: 1 1 100%; }
+.field.half { flex: 1 1 calc(50% - 1rem); min-width: 14rem; }
+.field label { display: block; }
+.field.checkbox label { display: inline; margin-inline-start: 0.35em; }
+.field .hidden-label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.field-error { margin: 0.25rem 0 0; font-weight: 700; }
+.form-status.error { font-weight: 700; }
+.page-hero p:empty, .page-hero h2:empty { display: none; }
+.widget .meta { display: block; flex-basis: 100%; font-size: 0.85rem; }
+.widget.recent li:has(> .meta) { flex-wrap: wrap; }
+`
+
+// LayoutRules are the rules `lw theme update` may add to a migrated site's layout.css.
+// General page shaping is left out, because it could change how the site looks.
+func LayoutRules() string {
+	return features + docsLayout
+}
 
 // overlay fixes the header the way the old one was, over the page, because the older
 // styles already leave room for it. It borrows the page's background.
@@ -611,7 +624,6 @@ const symbols = `.meta time::before, .meta span::before, .back a::before, .more 
 .meta span::before { content: "person"; }
 .meta span.updated::before { content: "update"; }
 .meta .updated time::before { content: none; }
-.widget .meta { display: block; font-size: 0.85rem; }
 .widget .meta time::before { content: none; }
 .meta .updated time { margin-inline-start: 0.3em; }
 .back a::before { content: "arrow_back"; }

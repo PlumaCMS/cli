@@ -26,12 +26,14 @@ const usage = `Usage:
   lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
                  [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]
   lw create term <label> [--site .] [--taxonomy category] [--slug] [--description]
+  lw theme update [--site .] [--check] [--force]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
   lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
   lw migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
 create makes a new site, page, collection, article or taxonomy term.
+theme update brings the base theme up to date; edited files are skipped, custom.css is never read.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
 serve, link and build are run by a registered engine; --lang picks one if there are several.
 validate checks a site against the LW CMS specification.
@@ -53,6 +55,9 @@ func run(args []string, out, errOut io.Writer) int {
 	if lang != "" {
 		fmt.Fprintln(errOut, "lw: --lang applies only to serve, link and build")
 		return 2
+	}
+	if len(args) >= 1 && args[0] == "theme" {
+		return themeCommand(args[1:], out, errOut)
 	}
 	if len(args) >= 1 && args[0] == "engine" {
 		return manageEngines(args[1:], out, errOut)
