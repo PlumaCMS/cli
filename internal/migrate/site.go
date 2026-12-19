@@ -28,7 +28,7 @@ type SiteOptions struct {
 	Engine                                     string // "php" adds composer.json and an entry point
 }
 
-// Site builds a new LW CMS site in output from the PHP site in from. The old site
+// Site builds a new Pluma CMS site in output from the PHP site in from. The old site
 // is only read. No PHP is executed, config.php is never opened, and PHP found in
 // pages is removed, not copied, because it may hold secrets. Output must be
 // missing or empty, and stays that way if the migration fails.

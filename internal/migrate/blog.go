@@ -1,4 +1,4 @@
-// Package migrate converts existing sites to the LW CMS formats.
+// Package migrate converts existing sites to the Pluma CMS formats.
 package migrate
 
 import (
@@ -59,7 +59,7 @@ type output struct {
 }
 
 // Blog converts the Blogger blog in from (the directory holding articles/) into a
-// collection of the LW CMS site in site. Nothing in from is changed, and nothing
+// collection of the Pluma CMS site in site. Nothing in from is changed, and nothing
 // is written if any article cannot be read or any output file already exists.
 func Blog(from, site, collection string, dryRun bool) (*Report, error) {
 	var cfg struct {

@@ -1,4 +1,4 @@
-// Package spec holds the LW CMS schemas. The files are generated copies of the
+// Package spec holds the Pluma CMS schemas. The files are generated copies of the
 // specification project's schemas; run `make schemas` to refresh them.
 package spec
 

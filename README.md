@@ -1,9 +1,9 @@
 # LW CLI
 
-Part of LW CMS. The specification, quick start and roadmap are in
+Part of Pluma CMS. The specification, quick start and roadmap are in
 [lwcms-spec](https://github.com/DevShedLabs/lwcms-spec).
 
-Command line tool for LW CMS. It works from the specification and depends on no engine.
+Command line tool for Pluma CMS. It works from the specification and depends on no engine.
 
 ## Build
 
@@ -114,7 +114,7 @@ lw migrate blog --from path/to/public/blog --to path/to/site [--collection blog]
 The destination needs a `site.json` that defines the collection. The source is never changed,
 PHP is never executed and existing files are never overwritten.
 
-- Converts `articles/index.json` and each `.php` article to the LW CMS formats.
+- Converts `articles/index.json` and each `.php` article to the Pluma CMS formats.
 - Turns `SITE_URL` and `BASE_URL` at the start of an attribute into root-relative links. This
   assumes both point at the site root. Other PHP is left in place and reported.
 - Declares each category and tag in `site.json`, merging ones that differ only in case.

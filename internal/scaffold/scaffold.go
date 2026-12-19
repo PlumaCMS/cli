@@ -1,4 +1,4 @@
-// Package scaffold creates LW CMS sites, pages and articles.
+// Package scaffold creates Pluma CMS sites, pages and articles.
 package scaffold
 
 import (

@@ -1,4 +1,4 @@
-// Package validate checks an LW CMS site against the specification.
+// Package validate checks an Pluma CMS site against the specification.
 package validate
 
 import (

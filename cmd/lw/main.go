@@ -1,4 +1,4 @@
-// Command lw is the LW CMS command line tool.
+// Command lw is the Pluma CMS command line tool.
 package main
 
 import (
@@ -39,7 +39,7 @@ docs sync builds a docs collection from Markdown, replacing only what it generat
 theme update brings the base theme up to date; edited files are skipped, custom.css is never read.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
 serve, link and build are run by a registered engine; --lang picks one if there are several.
-validate checks a site against the LW CMS specification.
+validate checks a site against the Pluma CMS specification.
 migrate creates a new site from an old PHP site, which is not changed.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
 Exit status: 0 passed, 1 validation failed, 2 could not run.
@@ -142,7 +142,7 @@ func migrateBlog(args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("migrate blog", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	from := flags.String("from", "", "Blogger blog directory, the one holding articles/")
-	to := flags.String("to", "", "LW CMS site directory, holding site.json")
+	to := flags.String("to", "", "Pluma CMS site directory, holding site.json")
 	collection := flags.String("collection", "blog", "collection id in site.json")
 	dryRun := flags.Bool("dry-run", false, "report without writing")
 	if err := flags.Parse(args); err != nil {
