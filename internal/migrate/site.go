@@ -692,7 +692,7 @@ var layoutPartials = []string{"header", "nav", "meta", "head", "footer", "banner
 // expand resolves URL constants, inlines content partials and removes all other PHP.
 // It reports how many blocks of working PHP were removed.
 func (m *siteMigration) expand(src []byte, depth int) ([]byte, int) {
-	src = yearEcho.ReplaceAll(src, []byte("<lw-year></lw-year>"))
+	src = yearEcho.ReplaceAll(src, []byte("<pluma-year></pluma-year>"))
 	src = urlEcho.ReplaceAll(src, []byte("${1}/"))
 	removed := 0
 	out := phpBlock.ReplaceAllFunc(src, func(block []byte) []byte {
@@ -828,7 +828,7 @@ func (m *siteMigration) page(file, address, slug, siteName string) error {
 		p.Styles = []string{to}
 	}
 	if bytes.Contains(commentOnly.ReplaceAll(body, nil), []byte("<form")) {
-		m.report.note("%s has a form, which will send nothing; define it in components.form and write <lw-form name=\"...\"></lw-form> in its place", address)
+		m.report.note("%s has a form, which will send nothing; define it in components.form and write <pluma-form name=\"...\"></pluma-form> in its place", address)
 	}
 	if err := m.pageScripts(p, body, slug, address); err != nil {
 		return err

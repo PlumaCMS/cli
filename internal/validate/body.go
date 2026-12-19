@@ -18,7 +18,7 @@ type issue struct {
 }
 
 // heroElements are filled from the entry that shows a hero (HERO-4).
-var heroElements = []string{"lw-title", "lw-subtitle", "lw-summary", "lw-byline"}
+var heroElements = []string{"pluma-title", "pluma-subtitle", "pluma-summary", "pluma-byline"}
 
 // reference is a URL found in a body.
 type reference struct {
@@ -31,7 +31,7 @@ type reference struct {
 func checkBody(src []byte, hero bool) ([]issue, []reference) {
 	var issues []issue
 	var refs []reference
-	for _, name := range append([]string{"lw-year"}, heroElements...) {
+	for _, name := range append([]string{"pluma-year"}, heroElements...) {
 		if bytes.Count(src, []byte("<"+name)) != bytes.Count(src, []byte("<"+name+"></"+name+">")) {
 			issues = append(issues, issue{1, "content", "write the element exactly as <" + name + "></" + name + ">", false})
 		}
@@ -74,12 +74,12 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 				}
 				headed = true
 			}
-			form := t.Data == "lw-form" && len(t.Attr) == 1 && t.Attr[0].Key == "name"
+			form := t.Data == "pluma-form" && len(t.Attr) == 1 && t.Attr[0].Key == "name"
 			filled := slices.Contains(heroElements, t.Data) && len(t.Attr) == 0
 			switch {
 			case filled && !hero:
 				add("content", "<"+t.Data+"> is filled from the page, and only works in a hero")
-			case strings.HasPrefix(t.Data, "lw-") && !form && !filled && (t.Data != "lw-year" || len(t.Attr) > 0):
+			case strings.HasPrefix(t.Data, "pluma-") && !form && !filled && (t.Data != "pluma-year" || len(t.Attr) > 0):
 				add("content", "unknown element <"+t.Data+">: no contract is defined for it")
 			}
 			hasAlt := false
@@ -93,8 +93,8 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 					add("content", "event handler attribute "+a.Key+" is not allowed")
 				case a.Key == "class":
 					for _, c := range strings.Fields(a.Val) {
-						if strings.HasPrefix(c, "lw-") {
-							add("content", "class "+c+" uses the reserved lw- prefix")
+						if strings.HasPrefix(c, "pluma-") {
+							add("content", "class "+c+" uses the reserved pluma- prefix")
 						}
 					}
 					if t.Data == "header" && strings.Contains(" "+a.Val+" ", " site-header ") {

@@ -119,8 +119,8 @@ func TestViolations(t *testing.T) {
 		{"public site.json", "public/site.json", "{}", "SEC-3", "public"},
 		{"bad env file", ".env", "A=1\nsecretvalue", "ENV-10", "NAME=value"},
 		{"insecure stylesheet", "site.json", sub(site, `"name":"S"`, `"styles":["http://fonts.example/x.css"],"name":"S"`), "schema", "styles"},
-		{"unknown element", "content/home.html", "<lw-nope></lw-nope>", "content", "lw-nope"},
-		{"reserved class", "content/home.html", `<p class="a lw-b">x</p>`, "content", "lw-b"},
+		{"unknown element", "content/home.html", "<pluma-nope></pluma-nope>", "content", "pluma-nope"},
+		{"reserved class", "content/home.html", `<p class="a pluma-b">x</p>`, "content", "pluma-b"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
 	}
 	for _, tc := range cases {
@@ -300,7 +300,7 @@ func TestHeaderAndScripts(t *testing.T) {
 }
 
 func TestYearAndFooter(t *testing.T) {
-	for html, ok := range map[string]bool{`<p><lw-year></lw-year></p>`: true, `<lw-year/>`: false, `<lw-year x="1"></lw-year>`: false} {
+	for html, ok := range map[string]bool{`<p><pluma-year></pluma-year></p>`: true, `<pluma-year/>`: false, `<pluma-year x="1"></pluma-year>`: false} {
 		dir := fixture(t)
 		write(t, dir, "site.json", strings.Replace(site, `"name":"S"`, `"footerOptions":{"extra":"content/end.html","class":"footer"},"name":"S"`, 1))
 		write(t, dir, "content/end.html", html)
@@ -369,14 +369,14 @@ func TestForms(t *testing.T) {
 		t.Fatal(err)
 	}
 	c := &checker{root: root}
-	write(t, c.root, "content/a.html", `<lw-form name="contact"></lw-form><lw-form name="contact"></lw-form><lw-form name="gone"></lw-form>`)
+	write(t, c.root, "content/a.html", `<pluma-form name="contact"></pluma-form><pluma-form name="contact"></pluma-form><pluma-form name="gone"></pluma-form>`)
 	c.site = object{"components": object{"form": object{"contact": object{"fields": []any{object{"name": "a"}, object{"name": "a"}}}}}}
 	c.entries = []entry{{dir: ".", url: "/", data: object{"source": "content/a.html"}}}
 	c.checkComponents()
 	if len(c.findings) != 3 {
 		t.Errorf("want a repeated field, a repeated form and an unknown form; got %v", c.findings)
 	}
-	issues, _ := checkBody([]byte(`<lw-form name="contact"></lw-form>`), false)
+	issues, _ := checkBody([]byte(`<pluma-form name="contact"></pluma-form>`), false)
 	if len(issues) != 0 {
 		t.Error(issues)
 	}
@@ -390,7 +390,7 @@ func TestHeroTemplatesTermsAndNotFound(t *testing.T) {
 	with = strings.Replace(with, `"index":"content/blog/index.json"`, `"index":"content/blog/index.json","taxonomies":["tag"],"articleHero":"content/hero.html"`, 1)
 	write(t, dir, "site.json", with)
 	write(t, dir, "content/404.html", "<p>Gone</p>")
-	write(t, dir, "content/hero.html", "<h1><lw-title></lw-title></h1><lw-byline></lw-byline>")
+	write(t, dir, "content/hero.html", "<h1><pluma-title></pluma-title></h1><pluma-byline></pluma-byline>")
 	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title":"Post",`, `"title":"Post","terms":{"tag":["git"]},`, 1))
 	if got := check(t, dir); len(got) != 0 {
 		t.Fatalf("unexpected findings: %+v", got)
@@ -405,7 +405,7 @@ func TestHeroTemplatesTermsAndNotFound(t *testing.T) {
 		}
 	}
 	// Elements that are filled from a page mean nothing outside a hero.
-	write(t, dir, "content/404.html", "<lw-title></lw-title>")
+	write(t, dir, "content/404.html", "<pluma-title></pluma-title>")
 	if got := check(t, dir); len(got) != 1 || !strings.Contains(got[0].Message, "only works in a hero") {
 		t.Errorf("outside a hero: %+v", got)
 	}

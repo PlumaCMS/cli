@@ -12,7 +12,7 @@ import (
 )
 
 // formElement is the only way a form is written in a body or hero (COMPONENT-SPEC.md).
-var formElement = regexp.MustCompile(`<lw-form name="([a-z][a-z0-9-]*)"></lw-form>`)
+var formElement = regexp.MustCompile(`<pluma-form name="([a-z][a-z0-9-]*)"></pluma-form>`)
 
 // checkComponents checks that every placed component exists, once on its page.
 func (c *checker) checkComponents() {
@@ -37,8 +37,8 @@ func (c *checker) checkComponents() {
 			if err != nil {
 				continue // reported where the file is checked
 			}
-			if bytes.Count(raw, []byte("<lw-form")) != len(formElement.FindAll(raw, -1)) {
-				c.fail(rel, "CMP-1", `write a form exactly as <lw-form name="..."></lw-form>`)
+			if bytes.Count(raw, []byte("<pluma-form")) != len(formElement.FindAll(raw, -1)) {
+				c.fail(rel, "CMP-1", `write a form exactly as <pluma-form name="..."></pluma-form>`)
 			}
 			for _, found := range formElement.FindAllSubmatch(raw, -1) {
 				name := string(found[1])

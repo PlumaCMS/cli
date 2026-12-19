@@ -127,7 +127,7 @@ PHP is never executed and existing files are never overwritten.
 | ---- | ------ |
 | Data | `site.json` and each collection's `index.json` against the schemas |
 | One source of truth | Duplicate keys, repeated inherited values, URLs defined twice, unresolved navigation, footer and `related` links |
-| Content | Missing, unlisted or doubly listed bodies; layout, script, style, server code, heading, `alt` and `lw-` rules |
+| Content | Missing, unlisted or doubly listed bodies; layout, script, style, server code, heading, `alt` and `pluma-` rules |
 | Assets | `/assets/` references resolve under `public/`, and embedded local media uses them |
 | Safety | Body paths and symlinks that leave the site; disallowed URL schemes in bodies |
 
