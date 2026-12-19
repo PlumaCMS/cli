@@ -43,6 +43,7 @@ lw create post "Hello World" --summary "The excerpt on the blog index"
 lw create post "Git Tips" --tag git --category Engineering --new-terms
 lw create collection docs --layout docs --group-by section
 lw create term "Getting Started" --taxonomy section --description "First steps"
+lw docs sync ../my-guides --split '##'   # docs articles from Markdown
 lw theme update --check          # what an update of the base theme would change
 lw validate
 ```
@@ -134,3 +135,30 @@ PHP is never executed and existing files are never overwritten.
 
 A pass means only that the checks above passed. Unchecked rules are tracked in `ROADMAP.md` in
 the LWCMS specification project.
+
+## Docs from Markdown
+
+`lw docs sync <folder>` builds a docs collection from the folder's `.md` files. Edit only the
+Markdown and run it again. `--check` reports without writing, and exits 1 if the site is out of date.
+
+| In the Markdown | In the collection |
+| --- | --- |
+| A file, or with `--split '##'` each heading of that level or higher | An article |
+| A top-level folder, or a split file at the top | A section (the collection's `groupBy` term) |
+| The first heading | The title |
+| The first paragraph | The summary |
+| Number prefixes (`01-install.md`); `README.md` comes first | Order |
+| Links between `.md` files, and images beside them | Page links, and copies in `public/assets/<collection>/` |
+
+Optional lines at the top of a file set what cannot be worked out: `slug`, `title`, `summary`,
+`order` and `draft: true`. Set `slug` to keep an address when a file is renamed.
+
+```
+---
+slug: install
+---
+```
+
+Generated bodies start with a comment naming their source. Only articles with that comment are
+updated or removed, so hand-written ones are safe. Use one Markdown folder for each collection, and
+the same `--split` every time, since it decides the addresses.
