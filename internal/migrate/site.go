@@ -122,11 +122,14 @@ type siteMigration struct {
 	ownBorder bool              // the old styles define --border
 	renamed   []string          // old classes renamed because the standard uses their names
 	analytics map[string]string // provider => ID, from the old tracking snippets
-	oldBlog   bool              // the old site had the blog component, so its CSS names the old blog classes
-	tailNames []string          // partials pages include after their content, which belong to the layout
-	tail      []byte            // the buttons among them, for the footer
-	vars      map[string]any    // the plain variables of the page being read
-	metaURL   string            // the origin named by a page's $meta_url, when there is no sitemap
+	image     map[string]string // default share image, from the old meta tags
+	theme     string            // theme-color, from the old meta tags
+	siteName  string
+	oldBlog   bool           // the old site had the blog component, so its CSS names the old blog classes
+	tailNames []string       // partials pages include after their content, which belong to the layout
+	tail      []byte         // the buttons among them, for the footer
+	vars      map[string]any // the plain variables of the page being read
+	metaURL   string         // the origin named by a page's $meta_url, when there is no sitemap
 	old       *os.Root
 	work      string
 	report    *Report
@@ -154,6 +157,7 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 		hasBlog = true
 		m.oldBlog = true
 	}
+	m.siteName = o.Name
 	if err := m.findPages(o.Name); err != nil {
 		return err
 	}
@@ -386,6 +390,16 @@ func (m *siteMigration) run(folder string, o SiteOptions) error {
 			return err
 		}
 	}
+	if m.image != nil {
+		if err := config.Put("image", m.image); err != nil {
+			return err
+		}
+	}
+	if m.theme != "" {
+		if err := config.Put("themeColor", m.theme); err != nil {
+			return err
+		}
+	}
 	if len(widgets) > 0 {
 		if err := config.Put("widgets", widgets); err != nil {
 			return err
@@ -420,6 +434,13 @@ var (
 	googleID  = regexp.MustCompile(`(?:gtag/js\?id=|gtag\(\s*['"]config['"]\s*,\s*['"])(G-[A-Z0-9]{4,20})`)
 	clarityID = regexp.MustCompile(`(?:clarity\.ms/tag/|['"]clarity['"]\s*,\s*['"]script['"]\s*,\s*['"])([a-z0-9]{5,20})['"]`)
 	otherID   = regexp.MustCompile(`\b(GTM-[A-Z0-9]{4,}|UA-[0-9]{4,}-[0-9]+)\b`)
+)
+
+var (
+	themeColor = regexp.MustCompile(`<meta\s+name="theme-color"\s+content="(#[0-9a-fA-F]{6})"`)
+	// The image a page without its own is shared with.
+	shareImage = regexp.MustCompile(`\$meta_image_url\s*=\s*\$site_url\s*\.\s*'([^']+)'`)
+	shareAlt   = regexp.MustCompile(`\$image_alt\s*=\s*'([^'\\]*)'`)
 )
 
 // findAnalytics reads the IDs from the old layout's tracking snippets.
@@ -590,6 +611,8 @@ const symbols = `.meta time::before, .meta span::before, .back a::before, .more 
 .meta span::before { content: "person"; }
 .meta span.updated::before { content: "update"; }
 .meta .updated time::before { content: none; }
+.widget .meta { display: block; font-size: 0.85rem; }
+.widget .meta time::before { content: none; }
 .meta .updated time { margin-inline-start: 0.3em; }
 .back a::before { content: "arrow_back"; }
 .more a::after { content: "arrow_forward"; margin-inline: 0.35em 0; }
@@ -996,6 +1019,18 @@ func (m *siteMigration) copyAssets() error {
 	}
 	layout = commentOnly.ReplaceAll(layout, nil)
 	m.findAnalytics(layout)
+	if found := themeColor.FindSubmatch(layout); found != nil {
+		m.theme = string(found[1])
+	}
+	if found := shareImage.FindSubmatch(layout); found != nil {
+		if src := local(string(found[1])); src != "" {
+			alt := m.siteName
+			if a := shareAlt.FindSubmatch(layout); a != nil {
+				alt = string(a[1])
+			}
+			m.image = map[string]string{"src": src, "alt": alt}
+		}
+	}
 	for _, link := range stylesheet.FindAll(layout, -1) {
 		if h := hrefAttr.FindSubmatch(link); h != nil {
 			ref := html.UnescapeString(string(h[1]))
@@ -1261,6 +1296,8 @@ var bloggerPairs = []struct{ old, now string }{
 	{".post-footer .back-link", ".back a"},
 	{".widget-categories .widget-list-item", `.widget.term-list[data-taxonomy="category"] li`},
 	{".widget-recent-posts .widget-list-item", ".widget.recent li"},
+	{".widget-recent-posts .widget-meta", ".widget.recent .meta"},
+	{".widget-meta", ".widget .meta"},
 	{".widget-list-item + .widget-list-item", `:is(.widget.recent, .widget.term-list[data-taxonomy="category"]) li + li`},
 	{".pagination .active .page-link", ".pagination a[aria-current]"},
 	{".pagination .disabled .page-link", ".pagination a.disabled"},
@@ -1283,7 +1320,7 @@ var bloggerPairs = []struct{ old, now string }{
 	{".post-link", ".collection-item h2 a"},
 	{".post-meta-item", ".meta span"},
 	{".post-meta", ".meta"},
-	{".post-excerpt", ".collection-item > p:not(.meta)"},
+	{".post-excerpt", ".collection-item > p:not(.meta, .subtitle)"},
 	{".post-content", ".article-body"},
 	{".post-footer", ".terms"},
 	{".post-category", `.terms [data-taxonomy="category"]`},

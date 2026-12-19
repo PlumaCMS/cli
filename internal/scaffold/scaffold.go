@@ -636,7 +636,7 @@ func engineFiles(o SiteOptions) ([]newFile, error) {
   }
 }
 `, slug, o.Name, engineRepo)
-	index := "<?php\n\ndeclare(strict_types=1);\n\nrequire dirname(__DIR__) . '/vendor/autoload.php';\n\nLWCMS\\Engine\\Entry::run(dirname(__DIR__));\n"
+	index := "<?php\n\ndeclare(strict_types=1);\n\nrequire_once dirname(__DIR__) . '/vendor/autoload.php';\n\nLWCMS\\Engine\\Entry::run(dirname(__DIR__));\n"
 	rules, err := engines.ReadFile("engines/php/htaccess")
 	if err != nil {
 		return nil, err
