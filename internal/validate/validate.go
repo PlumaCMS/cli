@@ -39,6 +39,9 @@ type Finding struct {
 
 type object = map[string]any
 
+// notFoundEntry stands for the 404 page where an entry has a URL.
+const notFoundEntry = ""
+
 // entry is one page or article, with where it was defined.
 type entry struct {
 	file, at, url, dir, defaultType string
@@ -271,15 +274,22 @@ func (c *checker) collect(index *jsonschema.Schema) {
 			c.entries = append(c.entries, entry{file, "/" + slug, url, filepath.ToSlash(filepath.Dir(file)), kind, id, data})
 		}
 	}
+	if missing := obj(c.site, "notFound"); missing != nil {
+		// Checked like a page, but it defines no URL.
+		c.entries = append(c.entries, entry{"site.json", "/notFound", notFoundEntry, ".", "WebPage", "", missing})
+	}
 	for _, e := range c.entries {
 		draft, _ := e.data["draft"].(bool)
-		if draft || str(e.data, "published") > c.today {
+		if e.url != notFoundEntry && (draft || str(e.data, "published") > c.today) {
 			c.hidden[norm(e.url)] = true
 		}
 	}
 }
 
 func (c *checker) checkEntries() {
+	if name := str(obj(c.site, "organization"), "name"); name != "" && name == str(c.site, "name") {
+		c.fail("site.json", "SOT-3", "/organization/name repeats the site name; remove it")
+	}
 	for _, e := range c.entries {
 		repeat := func(field, from string) {
 			c.fail(e.file, "SOT-3", "%s/%s repeats %s; remove it", e.at, field, from)

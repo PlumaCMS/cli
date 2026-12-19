@@ -133,6 +133,7 @@ func Collection(dir string, o CollectionOptions) ([]string, error) {
 type TermOptions struct {
 	Taxonomy, Label string
 	Slug            string // default from the label
+	Description     string
 }
 
 // NewTerm declares a term in a taxonomy of the site in dir.
@@ -168,8 +169,8 @@ func NewTerm(dir string, o TermOptions) ([]string, error) {
 		return nil, err
 	}
 	for _, slug := range declared.Keys {
-		var label string
-		if err := json.Unmarshal(declared.Values[slug], &label); err != nil {
+		label, err := terms.Label(declared.Values[slug])
+		if err != nil {
 			return nil, fmt.Errorf("term %s: %w", slug, err)
 		}
 		if slug == o.Slug || strings.EqualFold(label, o.Label) {
@@ -184,7 +185,11 @@ func NewTerm(dir string, o TermOptions) ([]string, error) {
 			}
 		}
 	}
-	if err := declared.Put(o.Slug, o.Label); err != nil {
+	var value any = o.Label
+	if o.Description != "" {
+		value = terms.Described{Label: o.Label, Description: o.Description}
+	}
+	if err := declared.Put(o.Slug, value); err != nil {
 		return nil, err
 	}
 	if err := t.Put("terms", declared); err != nil {

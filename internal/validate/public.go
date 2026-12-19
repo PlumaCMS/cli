@@ -51,7 +51,7 @@ func Public(dir string, now time.Time) (*Listing, []Finding, error) {
 	l := &Listing{SiteURL: site + "/"}
 	latest := map[string]string{} // collection index file -> latest article date
 	for _, e := range c.entries {
-		if c.hidden[norm(e.url)] {
+		if e.url == notFoundEntry || c.hidden[norm(e.url)] {
 			continue
 		}
 		date := str(e.data, "modified")

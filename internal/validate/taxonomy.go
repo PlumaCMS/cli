@@ -13,6 +13,14 @@ func hasTerm(e entry, taxonomy, term string) bool {
 	return slices.Contains(list(obj(e.data, "terms"), taxonomy), any(term))
 }
 
+// termLabel reads a term written as a label, or as a label with a description.
+func termLabel(declared object, term string) string {
+	if described := obj(declared, term); described != nil {
+		return str(described, "label")
+	}
+	return str(declared, term)
+}
+
 // defineTerms claims the URL of every term page, and notes which ones exist.
 func (c *checker) defineTerms() {
 	collections, taxonomies := obj(c.site, "collections"), obj(c.site, "taxonomies")
@@ -25,7 +33,7 @@ func (c *checker) defineTerms() {
 			declared := obj(obj(taxonomies, name), "terms")
 			for _, term := range keys(declared) {
 				url := strings.TrimRight(str(col, "path"), "/") + "/" + name + "/" + term + "/"
-				if !c.define(url, "term "+name+"/"+term, "site.json", str(declared, term)) {
+				if !c.define(url, "term "+name+"/"+term, "site.json", termLabel(declared, term)) {
 					continue
 				}
 				exists, latest := false, ""
@@ -59,7 +67,7 @@ func (c *checker) checkTaxonomies() {
 		declared := obj(obj(taxonomies, name), "terms")
 		var seen []string
 		for _, term := range keys(declared) {
-			label := str(declared, term)
+			label := termLabel(declared, term)
 			if slices.ContainsFunc(seen, func(s string) bool { return strings.EqualFold(s, label) }) {
 				c.fail("site.json", "TAX-1", "taxonomy %s has the label %q twice", name, label)
 			}

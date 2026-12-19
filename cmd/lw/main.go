@@ -25,7 +25,7 @@ const usage = `Usage:
                  [--category x] [--tag x] [--term taxonomy=x] [--new-terms]
   lw create collection <id> [--site .] [--layout blog|docs] [--title] [--description] [--path]
                  [--taxonomy id[=Title]] [--group-by id] [--listing list|topics] [--nav]
-  lw create term <label> [--site .] [--taxonomy category] [--slug]
+  lw create term <label> [--site .] [--taxonomy category] [--slug] [--description]
   lw generate sitemap|robots [--site .] [--force]
   lw validate [--json] [directory]
   lw migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]

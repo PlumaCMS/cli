@@ -166,6 +166,7 @@ func create(args []string, out, errOut io.Writer) int {
 		site := flags.String("site", ".", "site directory")
 		flags.StringVar(&o.Taxonomy, "taxonomy", "category", "taxonomy id in site.json")
 		flags.StringVar(&o.Slug, "slug", "", "URL slug (default from the label)")
+		flags.StringVar(&o.Description, "description", "", "shown on the term's page")
 		run = func(label string) ([]string, string, error) {
 			o.Label = label
 			files, err := scaffold.NewTerm(*site, o)

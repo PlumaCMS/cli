@@ -101,10 +101,16 @@ func (c *checker) sidebar(file, at, name string) {
 // checkHeader checks the parts of LAYOUT-SPEC.md that belong to one entry.
 func (c *checker) checkHeader(e entry) {
 	if e.collection != "" {
-		for _, f := range []string{"hero", "banner", "sidebar"} {
+		for _, f := range []string{"banner", "sidebar"} {
 			if _, ok := e.data[f]; ok {
 				c.fail(e.file, "LAY-5", "%s: articles cannot set %s", e.at, f)
 			}
+		}
+		if hero := str(e.data, "hero"); hero != "" {
+			if hero == str(obj(obj(c.site, "collections"), e.collection), "articleHero") {
+				c.fail(e.file, "SOT-3", "%s/hero repeats the collection's articleHero; remove it", e.at)
+			}
+			c.fragment(e.file, e.at+"/hero", hero, heroUse)
 		}
 		return
 	}
@@ -136,6 +142,9 @@ func (c *checker) checkWidgets() {
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
 		col := obj(collections, id)
+		if hero := str(col, "articleHero"); hero != "" {
+			c.fragment("site.json", "/collections/"+id+"/articleHero", hero, heroUse)
+		}
 		for i, v := range list(col, "areas") {
 			placement, _ := v.(object)
 			c.sidebar("site.json", fmt.Sprintf("/collections/%s/areas/%d/area", id, i), str(placement, "area"))

@@ -3,6 +3,7 @@ package validate
 import (
 	"bytes"
 	"fmt"
+	"slices"
 	"strings"
 
 	"golang.org/x/net/html"
@@ -16,6 +17,9 @@ type issue struct {
 	warning bool
 }
 
+// heroElements are filled from the entry that shows a hero (HERO-4).
+var heroElements = []string{"lw-title", "lw-subtitle", "lw-summary", "lw-byline"}
+
 // reference is a URL found in a body.
 type reference struct {
 	line     int
@@ -27,8 +31,10 @@ type reference struct {
 func checkBody(src []byte, hero bool) ([]issue, []reference) {
 	var issues []issue
 	var refs []reference
-	if bytes.Count(src, []byte("<lw-year")) != bytes.Count(src, []byte("<lw-year></lw-year>")) {
-		issues = append(issues, issue{1, "content", "write the year element exactly as <lw-year></lw-year>", false})
+	for _, name := range append([]string{"lw-year"}, heroElements...) {
+		if bytes.Count(src, []byte("<"+name)) != bytes.Count(src, []byte("<"+name+"></"+name+">")) {
+			issues = append(issues, issue{1, "content", "write the element exactly as <" + name + "></" + name + ">", false})
+		}
 	}
 	z := html.NewTokenizer(bytes.NewReader(src))
 	line, headed, titles := 1, false, 0
@@ -69,7 +75,11 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 				headed = true
 			}
 			form := t.Data == "lw-form" && len(t.Attr) == 1 && t.Attr[0].Key == "name"
-			if strings.HasPrefix(t.Data, "lw-") && !form && (t.Data != "lw-year" || len(t.Attr) > 0) {
+			filled := slices.Contains(heroElements, t.Data) && len(t.Attr) == 0
+			switch {
+			case filled && !hero:
+				add("content", "<"+t.Data+"> is filled from the page, and only works in a hero")
+			case strings.HasPrefix(t.Data, "lw-") && !form && !filled && (t.Data != "lw-year" || len(t.Attr) > 0):
 				add("content", "unknown element <"+t.Data+">: no contract is defined for it")
 			}
 			hasAlt := false

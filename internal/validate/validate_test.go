@@ -381,3 +381,32 @@ func TestForms(t *testing.T) {
 		t.Error(issues)
 	}
 }
+
+func TestHeroTemplatesTermsAndNotFound(t *testing.T) {
+	dir := fixture(t)
+	extra := `"taxonomies":{"tag":{"title":"Tags","terms":{"git":{"label":"Git","description":"About Git"}}}},` +
+		`"notFound":{"title":"Lost","source":"content/404.html"},"organization":{"logo":"/assets/a.png"},`
+	with := strings.Replace(site, `"name":"S",`, `"name":"S",`+extra, 1)
+	with = strings.Replace(with, `"index":"content/blog/index.json"`, `"index":"content/blog/index.json","taxonomies":["tag"],"articleHero":"content/hero.html"`, 1)
+	write(t, dir, "site.json", with)
+	write(t, dir, "content/404.html", "<p>Gone</p>")
+	write(t, dir, "content/hero.html", "<h1><lw-title></lw-title></h1><lw-byline></lw-byline>")
+	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title":"Post",`, `"title":"Post","terms":{"tag":["git"]},`, 1))
+	if got := check(t, dir); len(got) != 0 {
+		t.Fatalf("unexpected findings: %+v", got)
+	}
+	listing, _, err := Public(dir, now)
+	if err != nil || listing == nil {
+		t.Fatal(err)
+	}
+	for _, u := range listing.URLs {
+		if u.Path == "" || u.Path == "/404" {
+			t.Errorf("the 404 page is in the sitemap: %+v", listing.URLs)
+		}
+	}
+	// Elements that are filled from a page mean nothing outside a hero.
+	write(t, dir, "content/404.html", "<lw-title></lw-title>")
+	if got := check(t, dir); len(got) != 1 || !strings.Contains(got[0].Message, "only works in a hero") {
+		t.Errorf("outside a hero: %+v", got)
+	}
+}

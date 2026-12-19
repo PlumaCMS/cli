@@ -22,6 +22,23 @@ func Slug(text string) string {
 // titles names the taxonomies that can be created without being asked for a title.
 var titles = map[string]string{"category": "Categories", "tag": "Tags"}
 
+// Described is a term written with a description; other terms are just their label.
+type Described struct {
+	Label       string `json:"label"`
+	Description string `json:"description"`
+}
+
+// Label reads the label of a term in either form.
+func Label(raw json.RawMessage) (string, error) {
+	var label string
+	if err := json.Unmarshal(raw, &label); err == nil {
+		return label, nil
+	}
+	var described Described
+	err := json.Unmarshal(raw, &described)
+	return described.Label, err
+}
+
 // Use returns the slug of the term in taxonomy matching value, which may be a slug
 // or a label. With create, a missing term (and a standard taxonomy) is declared in
 // site; otherwise it is an error. The returned label is the declared one.
@@ -48,8 +65,8 @@ func Use(site *jsonfile.Object, taxonomy, value string, create bool) (slug, labe
 		return "", "", false, err
 	}
 	for _, s := range declared.Keys {
-		var l string
-		if err := json.Unmarshal(declared.Values[s], &l); err != nil {
+		l, err := Label(declared.Values[s])
+		if err != nil {
 			return "", "", false, fmt.Errorf("term %s: %w", s, err)
 		}
 		if s == value || strings.EqualFold(l, value) {

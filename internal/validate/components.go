@@ -42,6 +42,9 @@ func (c *checker) checkComponents() {
 			}
 			for _, found := range formElement.FindAllSubmatch(raw, -1) {
 				name := string(found[1])
+				if e.url == notFoundEntry {
+					c.fail(rel, "CMP-1", "a form posts to its page, and the 404 page has no URL")
+				}
 				if _, ok := forms[name]; !ok {
 					c.fail(rel, "CMP-2", "site.json has no form named %q in components.form", name)
 				}
