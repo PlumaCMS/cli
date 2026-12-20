@@ -33,6 +33,7 @@ const (
 	extraUse   = "the header extra"
 	articleUse = "an article fragment"
 	bodyUse    = "a body"
+	siteUse    = "a site hook"
 )
 
 // fragment checks a hero, widget, header or article fragment file. Unlike a body it may be used more than once.
@@ -102,6 +103,16 @@ func (c *checker) sidebar(file, at, name string) {
 
 // checkHeader checks the parts of LAYOUT-SPEC.md that belong to one entry.
 func (c *checker) checkHeader(e entry) {
+	for _, key := range siteHookKeys {
+		if v, ok := e.data[key]; ok {
+			if shared, set := c.site[key]; set && slices.Equal(fragments(v), fragments(shared)) {
+				c.fail(e.file, "SOT-3", "%s/%s repeats the site's %s; remove it", e.at, key, key)
+			}
+			for _, rel := range fragments(v) {
+				c.fragment(e.file, e.at+"/"+key, rel, siteUse)
+			}
+		}
+	}
 	if e.collection != "" {
 		for _, f := range []string{"banner", "sidebar"} {
 			if _, ok := e.data[f]; ok {
@@ -142,6 +153,9 @@ func (c *checker) checkHeader(e entry) {
 // hookKeys name the fragments shown at the start and end of articles (LAY-19).
 var hookKeys = []string{"beforeArticle", "afterArticle"}
 
+// siteHookKeys name the hooks around every page (LAY-22).
+var siteHookKeys = []string{"beforeNavBar", "afterNavBar", "startMainContent", "endMainContent", "startFooter", "endFooter"}
+
 // fragments reads one fragment path, or a list of them.
 func fragments(v any) []string {
 	items, ok := v.([]any)
@@ -171,6 +185,11 @@ var settings = map[string]map[string]bool{
 }
 
 func (c *checker) checkWidgets() {
+	for _, key := range siteHookKeys {
+		for _, rel := range fragments(c.site[key]) {
+			c.fragment("site.json", "/"+key, rel, siteUse)
+		}
+	}
 	if source := str(obj(c.site, "footerOptions"), "extra"); source != "" {
 		c.fragment("site.json", "/footerOptions/extra", source, widgetUse)
 	}

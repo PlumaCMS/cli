@@ -434,3 +434,21 @@ func TestArticleFragments(t *testing.T) {
 		t.Error("pluma-author belongs only in an article fragment", issues)
 	}
 }
+
+func TestSiteHooks(t *testing.T) {
+	dir := fixture(t)
+	shared := strings.Replace(site, `"name":"S",`, `"name":"S","endFooter":"content/blocks/copy.html",`, 1)
+	write(t, dir, "site.json", strings.Replace(shared, `"title":"Home",`, `"title":"Home","endFooter":[],`, 1))
+	write(t, dir, "content/blocks/copy.html", "<p><pluma-year></pluma-year></p>")
+	if got := check(t, dir); len(got) != 0 {
+		t.Fatalf("unexpected findings: %+v", got)
+	}
+	write(t, dir, "site.json", strings.Replace(shared, `"title":"Home",`, `"title":"Home","endFooter":"content/blocks/copy.html",`, 1))
+	write(t, dir, "content/blocks/copy.html", `<pluma-form name="contact"></pluma-form>`)
+	got := check(t, dir)
+	for _, rule := range []string{"SOT-3", "CMP-1"} {
+		if !slices.ContainsFunc(got, func(f Finding) bool { return f.Rule == rule }) {
+			t.Errorf("want %s, got %+v", rule, got)
+		}
+	}
+}
