@@ -381,9 +381,12 @@ func (c *checker) link(at string, v any) {
 
 func (c *checker) checkReferences() {
 	for i, l := range list(c.site, "navigation") {
-		c.link(fmt.Sprintf("/navigation/%d", i), l)
 		item, _ := l.(object)
-		for j, child := range list(item, "children") {
+		children := list(item, "children")
+		if len(children) == 0 {
+			c.link(fmt.Sprintf("/navigation/%d", i), l)
+		}
+		for j, child := range children {
 			c.link(fmt.Sprintf("/navigation/%d/children/%d", i, j), child)
 		}
 	}
