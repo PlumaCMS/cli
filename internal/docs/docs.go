@@ -556,6 +556,8 @@ func plain(n ast.Node, src []byte) string {
 			}
 		case *ast.String:
 			b.Write(t.Value)
+		case *ast.AutoLink:
+			b.Write(t.Label(src))
 		}
 		return ast.WalkContinue, nil
 	})

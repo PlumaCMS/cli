@@ -452,3 +452,16 @@ func TestSiteHooks(t *testing.T) {
 		}
 	}
 }
+
+func TestFormats(t *testing.T) {
+	dir := fixture(t)
+	shared := strings.Replace(site, `"name":"S",`, `"name":"S","formats":["md","json"],`, 1)
+	write(t, dir, "site.json", strings.Replace(shared, `"title":"Home",`, `"title":"Home","formats":[],`, 1))
+	if got := check(t, dir); len(got) != 0 {
+		t.Fatalf("unexpected findings: %+v", got)
+	}
+	write(t, dir, "site.json", strings.Replace(shared, `"title":"Home",`, `"title":"Home","formats":["json","md"],`, 1))
+	if got := check(t, dir); !slices.ContainsFunc(got, func(f Finding) bool { return f.Rule == "SOT-3" }) {
+		t.Errorf("want SOT-3, got %+v", got)
+	}
+}

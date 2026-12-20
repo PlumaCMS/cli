@@ -103,6 +103,13 @@ func (c *checker) sidebar(file, at, name string) {
 
 // checkHeader checks the parts of LAYOUT-SPEC.md that belong to one entry.
 func (c *checker) checkHeader(e entry) {
+	inherited, set := c.site["formats"]
+	if v, own := obj(obj(c.site, "collections"), e.collection)["formats"]; own {
+		inherited, set = v, true
+	}
+	if v, own := e.data["formats"]; own && set && sameSet(v, inherited) {
+		c.fail(e.file, "SOT-3", "%s/formats repeats what it inherits; remove it", e.at)
+	}
 	for _, key := range siteHookKeys {
 		if v, ok := e.data[key]; ok {
 			if shared, set := c.site[key]; set && slices.Equal(fragments(v), fragments(shared)) {
@@ -156,6 +163,14 @@ var hookKeys = []string{"beforeArticle", "afterArticle"}
 // siteHookKeys name the hooks around every page (LAY-22).
 var siteHookKeys = []string{"beforeNavBar", "afterNavBar", "startMainContent", "endMainContent", "startFooter", "endFooter"}
 
+// sameSet reports whether two lists hold the same strings, in any order.
+func sameSet(a, b any) bool {
+	x, y := fragments(a), fragments(b)
+	slices.Sort(x)
+	slices.Sort(y)
+	return slices.Equal(x, y)
+}
+
 // fragments reads one fragment path, or a list of them.
 func fragments(v any) []string {
 	items, ok := v.([]any)
@@ -201,6 +216,11 @@ func (c *checker) checkWidgets() {
 	collections := obj(c.site, "collections")
 	for _, id := range keys(collections) {
 		col := obj(collections, id)
+		if v, own := col["formats"]; own {
+			if shared, set := c.site["formats"]; set && sameSet(v, shared) {
+				c.fail("site.json", "SOT-3", "/collections/%s/formats repeats the site's formats; remove it", id)
+			}
+		}
 		if hero := str(col, "articleHero"); hero != "" {
 			c.fragment("site.json", "/collections/"+id+"/articleHero", hero, heroUse)
 		}
