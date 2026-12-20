@@ -20,6 +20,9 @@ type issue struct {
 // heroElements are filled from the entry that shows a hero (HERO-4).
 var heroElements = []string{"pluma-title", "pluma-subtitle", "pluma-summary", "pluma-byline"}
 
+// articleElements are filled from the article that shows a fragment (LAY-20).
+var articleElements = []string{"pluma-author"}
+
 // reference is a URL found in a body.
 type reference struct {
 	line     int
@@ -28,10 +31,19 @@ type reference struct {
 }
 
 // checkBody applies CONTENT-SPEC.md to one HTML body and collects its URLs.
-func checkBody(src []byte, hero bool) ([]issue, []reference) {
+func checkBody(src []byte, use string) ([]issue, []reference) {
+	hero := use == heroUse
+	// The elements the engine fills in this kind of file.
+	var fills []string
+	switch use {
+	case heroUse:
+		fills = heroElements
+	case articleUse:
+		fills = articleElements
+	}
 	var issues []issue
 	var refs []reference
-	for _, name := range append([]string{"pluma-year"}, heroElements...) {
+	for _, name := range slices.Concat([]string{"pluma-year"}, heroElements, articleElements) {
 		if bytes.Count(src, []byte("<"+name)) != bytes.Count(src, []byte("<"+name+"></"+name+">")) {
 			issues = append(issues, issue{1, "content", "write the element exactly as <" + name + "></" + name + ">", false})
 		}
@@ -75,10 +87,15 @@ func checkBody(src []byte, hero bool) ([]issue, []reference) {
 				headed = true
 			}
 			form := t.Data == "pluma-form" && len(t.Attr) == 1 && t.Attr[0].Key == "name"
-			filled := slices.Contains(heroElements, t.Data) && len(t.Attr) == 0
+			known := slices.Contains(heroElements, t.Data) || slices.Contains(articleElements, t.Data)
+			filled := known && len(t.Attr) == 0
 			switch {
-			case filled && !hero:
-				add("content", "<"+t.Data+"> is filled from the page, and only works in a hero")
+			case filled && !slices.Contains(fills, t.Data):
+				where := heroUse
+				if slices.Contains(articleElements, t.Data) {
+					where = articleUse
+				}
+				add("content", "<"+t.Data+"> is filled from the page, and only works in "+where)
 			case strings.HasPrefix(t.Data, "pluma-") && !form && !filled && (t.Data != "pluma-year" || len(t.Attr) > 0):
 				add("content", "unknown element <"+t.Data+">: no contract is defined for it")
 			}

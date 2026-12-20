@@ -340,7 +340,7 @@ func (c *checker) checkSource(e entry) {
 	case strings.HasSuffix(rel, ".md"):
 		c.add(Warning, rel, 0, "content", "Markdown bodies are not checked yet")
 	default:
-		c.checkHTML(rel, raw, false)
+		c.checkHTML(rel, raw, bodyUse)
 		if e.collection == "" && mixedSections(raw) {
 			c.fail(rel, "LAY-3", "put all of the body in top-level sections, or none of it")
 		}

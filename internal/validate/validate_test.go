@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -376,7 +377,7 @@ func TestForms(t *testing.T) {
 	if len(c.findings) != 3 {
 		t.Errorf("want a repeated field, a repeated form and an unknown form; got %v", c.findings)
 	}
-	issues, _ := checkBody([]byte(`<pluma-form name="contact"></pluma-form>`), false)
+	issues, _ := checkBody([]byte(`<pluma-form name="contact"></pluma-form>`), bodyUse)
 	if len(issues) != 0 {
 		t.Error(issues)
 	}
@@ -408,5 +409,28 @@ func TestHeroTemplatesTermsAndNotFound(t *testing.T) {
 	write(t, dir, "content/404.html", "<pluma-title></pluma-title>")
 	if got := check(t, dir); len(got) != 1 || !strings.Contains(got[0].Message, "only works in a hero") {
 		t.Errorf("outside a hero: %+v", got)
+	}
+}
+
+func TestArticleFragments(t *testing.T) {
+	dir := fixture(t)
+	shared := strings.Replace(site, `"index":"content/blog/index.json"`, `"index":"content/blog/index.json","afterArticle":["content/blocks/author.html"]`, 1)
+	write(t, dir, "site.json", shared)
+	write(t, dir, "content/blocks/author.html", "<p>By <pluma-author></pluma-author></p>")
+	write(t, dir, "content/blocks/cta.html", "<p>Hire us</p>")
+	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title":"Post",`, `"title":"Post","beforeArticle":"content/blocks/cta.html","afterArticle":[],`, 1))
+	if got := check(t, dir); len(got) != 0 {
+		t.Fatalf("unexpected findings: %+v", got)
+	}
+	write(t, dir, "content/blog/index.json", strings.Replace(index, `"title":"Post",`, `"title":"Post","afterArticle":["content/blocks/author.html"],`, 1))
+	write(t, dir, "site.json", strings.Replace(shared, `"title":"Home",`, `"title":"Home","afterArticle":"content/blocks/cta.html",`, 1))
+	got := check(t, dir)
+	for _, rule := range []string{"SOT-3", "LAY-21"} {
+		if !slices.ContainsFunc(got, func(f Finding) bool { return f.Rule == rule }) {
+			t.Errorf("want %s, got %+v", rule, got)
+		}
+	}
+	if issues, _ := checkBody([]byte(`<pluma-author></pluma-author>`), bodyUse); len(issues) != 1 {
+		t.Error("pluma-author belongs only in an article fragment", issues)
 	}
 }

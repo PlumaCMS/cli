@@ -29,7 +29,18 @@ func (c *checker) checkComponents() {
 	}
 	for _, e := range c.entries {
 		var placed []string
-		for _, rel := range []string{path.Join(e.dir, str(e.data, "source")), str(e.data, "hero")} {
+		rels := []string{path.Join(e.dir, str(e.data, "source")), str(e.data, "hero")}
+		if e.collection != "" {
+			col := obj(obj(c.site, "collections"), e.collection)
+			for _, key := range hookKeys {
+				v, ok := e.data[key]
+				if !ok {
+					v = col[key]
+				}
+				rels = append(rels, fragments(v)...)
+			}
+		}
+		for _, rel := range rels {
 			if rel == "" {
 				continue
 			}

@@ -11,8 +11,8 @@ import (
 	"golang.org/x/net/html"
 )
 
-func (c *checker) checkHTML(rel string, raw []byte, hero bool) {
-	issues, refs := checkBody(raw, hero)
+func (c *checker) checkHTML(rel string, raw []byte, use string) {
+	issues, refs := checkBody(raw, use)
 	for _, i := range issues {
 		severity := Error
 		if i.warning {
@@ -27,13 +27,15 @@ func (c *checker) checkHTML(rel string, raw []byte, hero bool) {
 
 // How a fragment is used decides its rules.
 const (
-	heroUse   = "a hero"
-	widgetUse = "a widget"
-	brandUse  = "the header brand"
-	extraUse  = "the header extra"
+	heroUse    = "a hero"
+	widgetUse  = "a widget"
+	brandUse   = "the header brand"
+	extraUse   = "the header extra"
+	articleUse = "an article fragment"
+	bodyUse    = "a body"
 )
 
-// fragment checks a hero, widget or header file. Unlike a body it may be used more than once.
+// fragment checks a hero, widget, header or article fragment file. Unlike a body it may be used more than once.
 func (c *checker) fragment(file, at, rel, use string) {
 	if !filepath.IsLocal(filepath.FromSlash(rel)) || !strings.HasPrefix(rel, "content/") {
 		return // reported by the schema
@@ -52,10 +54,10 @@ func (c *checker) fragment(file, at, rel, use string) {
 	case err != nil:
 		c.fail(file, "SOT-5", "%s: %s: %v", at, rel, cause(err))
 	default:
-		if use != heroUse && bytes.Contains(raw, []byte("<pluma-form")) {
-			c.fail(rel, "CMP-1", "a form goes in a page body or hero, not in %s", use)
+		if use != heroUse && use != articleUse && bytes.Contains(raw, []byte("<pluma-form")) {
+			c.fail(rel, "CMP-1", "a form goes in a page body, hero or article fragment, not in %s", use)
 		}
-		c.checkHTML(rel, raw, use == heroUse)
+		c.checkHTML(rel, raw, use)
 		if use == brandUse || use == extraUse {
 			c.checkHeaderHTML(rel, raw, use == brandUse)
 		}
@@ -112,7 +114,21 @@ func (c *checker) checkHeader(e entry) {
 			}
 			c.fragment(e.file, e.at+"/hero", hero, heroUse)
 		}
+		col := obj(obj(c.site, "collections"), e.collection)
+		for _, key := range hookKeys {
+			if v, ok := e.data[key]; ok {
+				if shared, set := col[key]; set && slices.Equal(fragments(v), fragments(shared)) {
+					c.fail(e.file, "SOT-3", "%s/%s repeats the collection's %s; remove it", e.at, key, key)
+				}
+				c.articleFragments(e.file, e.at+"/"+key, v)
+			}
+		}
 		return
+	}
+	for _, key := range hookKeys {
+		if _, ok := e.data[key]; ok {
+			c.fail(e.file, "LAY-21", "%s: only articles have %s", e.at, key)
+		}
 	}
 	c.sidebar(e.file, e.at+"/sidebar", str(e.data, "sidebar"))
 	if hero := str(e.data, "hero"); hero != "" {
@@ -120,6 +136,30 @@ func (c *checker) checkHeader(e entry) {
 			c.fail(e.file, "HERO-3", "%s: a page has a hero or a banner, not both", e.at)
 		}
 		c.fragment(e.file, e.at+"/hero", hero, heroUse)
+	}
+}
+
+// hookKeys name the fragments shown at the start and end of articles (LAY-19).
+var hookKeys = []string{"beforeArticle", "afterArticle"}
+
+// fragments reads one fragment path, or a list of them.
+func fragments(v any) []string {
+	items, ok := v.([]any)
+	if !ok {
+		items = []any{v}
+	}
+	var found []string
+	for _, item := range items {
+		if s, ok := item.(string); ok && s != "" {
+			found = append(found, s)
+		}
+	}
+	return found
+}
+
+func (c *checker) articleFragments(file, at string, v any) {
+	for _, rel := range fragments(v) {
+		c.fragment(file, at, rel, articleUse)
 	}
 }
 
@@ -144,6 +184,11 @@ func (c *checker) checkWidgets() {
 		col := obj(collections, id)
 		if hero := str(col, "articleHero"); hero != "" {
 			c.fragment("site.json", "/collections/"+id+"/articleHero", hero, heroUse)
+		}
+		for _, key := range hookKeys {
+			if v, ok := col[key]; ok {
+				c.articleFragments("site.json", "/collections/"+id+"/"+key, v)
+			}
 		}
 		for i, v := range list(col, "areas") {
 			placement, _ := v.(object)
