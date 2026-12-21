@@ -117,9 +117,15 @@ func checkBody(src []byte, use string) ([]issue, []reference) {
 					if t.Data == "header" && strings.Contains(" "+a.Val+" ", " site-header ") {
 						add("content", "header.site-header belongs to the layout")
 					}
+				case a.Key == "srcset":
+					if plainHTTP(a.Val) {
+						add("OUT-4", "srcset loads an image over http; use https")
+					}
 				case a.Key == "href" || a.Key == "src" || a.Key == "poster" || a.Key == "action" || a.Key == "formaction":
 					if !safeURL(a.Val) {
 						add("OUT-3", "URL scheme is not allowed in "+a.Key)
+					} else if (a.Key == "src" || a.Key == "poster") && plainHTTP(a.Val) {
+						add("OUT-4", a.Key+" loads a resource over http; use https")
 					} else if a.Key == "href" || a.Key == "src" || a.Key == "poster" {
 						refs = append(refs, reference{at, a.Val, a.Key != "href"})
 					}
@@ -149,6 +155,16 @@ func mixedSections(src []byte) bool {
 		}
 	}
 	return sections && loose
+}
+
+// plainHTTP reports whether a resource address, or a srcset list of them, uses http.
+func plainHTTP(v string) bool {
+	for _, part := range strings.Split(v, ",") {
+		if strings.HasPrefix(strings.ToLower(strings.TrimSpace(part)), "http://") {
+			return true
+		}
+	}
+	return false
 }
 
 // safeURL allows relative URLs and the schemes listed in SECURITY-SPEC.md OUT-3.

@@ -122,6 +122,8 @@ func TestViolations(t *testing.T) {
 		{"insecure stylesheet", "site.json", sub(site, `"name":"S"`, `"styles":["http://fonts.example/x.css"],"name":"S"`), "schema", "styles"},
 		{"unknown element", "content/home.html", "<pluma-nope></pluma-nope>", "content", "pluma-nope"},
 		{"reserved class", "content/home.html", `<p class="a pluma-b">x</p>`, "content", "pluma-b"},
+		{"http image", "content/home.html", `<img src="http://example.com/a.png" alt="a">`, "OUT-4", "https"},
+		{"http srcset", "content/home.html", `<img src="/a.png" srcset="/a.png 1x, http://example.com/b.png 2x" alt="a">`, "OUT-4", "srcset"},
 		{"javascript body link", "content/home.html", `<a href=" JaVa&#9;script:x()">a</a>`, "OUT-3", "scheme"},
 	}
 	for _, tc := range cases {
