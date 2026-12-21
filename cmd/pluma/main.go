@@ -17,7 +17,7 @@ const usage = `Usage:
   pluma engine add <engine directory> | pluma engine list
   pluma [--lang=php] serve <site> [port]
   pluma [--lang=php] link <site> <url>
-  pluma [--lang=php] build <site> <output> [--static]
+  pluma [--lang=php] build <site> <output> [--static] [--url <address>]
   pluma create site <directory> --name <name> --description <text> [--url] [--author] [--language] [--timezone] [--engine php] [--no-install]
   pluma create engine php [--site .] [--no-install]
   pluma create page <url path> --title <title> [--site .] [--description] [--nav] [--draft]
@@ -40,6 +40,7 @@ theme update brings the base theme up to date; edited files are skipped, custom.
 generate writes public/sitemap.xml or public/robots.txt from a valid site.
 serve, link and build are run by a registered engine; --lang picks one if there are several.
 build --static writes plain files for a static host, and refuses a site that needs a server.
+--url sets the public address for that build alone, so a production build needs no edit to site.json.
 validate checks a site against the Pluma CMS specification.
 migrate creates a new site from an old PHP site, which is not changed.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
