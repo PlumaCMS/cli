@@ -200,7 +200,7 @@ func (c *checker) articleFragments(file, at string, v any) {
 // settings lists what each widget type takes besides type and title: true if required.
 var settings = map[string]map[string]bool{
 	"html":   {"source": true},
-	"recent": {"collection": true, "count": false},
+	"recent": {"collection": true, "count": false, "dateFormat": false},
 	"terms":  {"collection": true, "taxonomy": true, "showCounts": false},
 }
 
@@ -254,7 +254,7 @@ func (c *checker) checkWidgets() {
 			}
 			for _, k := range keys(w) {
 				if _, ok := want[k]; !ok && k != "type" && k != "title" {
-					c.fail("site.json", "WID-4", "%s: a %s widget has no %s", at, kind, k)
+					c.fail("site.json", "WID-4", "%s: a %s widget does not take %s", at, kind, k)
 				}
 			}
 			for k, required := range want {

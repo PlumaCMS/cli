@@ -246,6 +246,8 @@ func TestLayout(t *testing.T) {
 		{"footer as sidebar", strings.Replace(area(`{"footer":[]}`), `"title":"Home"`, `"sidebar":"footer","title":"Home"`, 1), "x", ``, "WID-2"},
 		{"widgets", area(`{"footer":[{"type":"html","source":"content/w.html"},{"type":"recent","collection":"blog"}],"b":[{"type":"html","source":"content/w.html"}]}`), "content/w.html", `<p>w</p>`, ""},
 		{"widget setting", area(`{"footer":[{"type":"recent","collection":"blog","taxonomy":"tag"}]}`), "x", ``, "WID-4"},
+		{"recent date format", area(`{"footer":[{"type":"recent","collection":"blog","dateFormat":"MM/DD/YYYY"}]}`), "x", ``, ""},
+		{"date format only for recent", area(`{"footer":[{"type":"terms","collection":"blog","taxonomy":"tag","dateFormat":"MM/DD/YYYY"}]}`), "x", ``, "WID-4"},
 		{"widget missing", area(`{"footer":[{"type":"html"}]}`), "x", ``, "WID-4"},
 		{"widget collection", area(`{"footer":[{"type":"recent","collection":"nope"}]}`), "x", ``, "SOT-5"},
 	} {
