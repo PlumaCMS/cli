@@ -467,3 +467,15 @@ func TestFormats(t *testing.T) {
 		t.Errorf("want SOT-3, got %+v", got)
 	}
 }
+
+// OUT-4: an http site follows its own protocol, so its http images are not mixed content.
+func TestHTTPSiteMayLoadHTTP(t *testing.T) {
+	dir := fixture(t)
+	write(t, dir, "site.json", strings.Replace(site, `"url":"https://example.com/"`, `"url":"http://example.com/"`, 1))
+	write(t, dir, "content/home.html", `<img src="http://example.com/a.png" alt="a">`)
+	for _, f := range check(t, dir) {
+		if f.Rule == "OUT-4" {
+			t.Fatalf("an http site was held to https: %+v", f)
+		}
+	}
+}

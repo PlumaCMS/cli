@@ -13,7 +13,12 @@ import (
 
 func (c *checker) checkHTML(rel string, raw []byte, use string) {
 	issues, refs := checkBody(raw, use)
+	// Only a page served over https has mixed content (OUT-4). An http site loads what it likes.
+	secure := strings.HasPrefix(str(c.site, "url"), "https://")
 	for _, i := range issues {
+		if i.rule == "OUT-4" && !secure {
+			continue
+		}
 		severity := Error
 		if i.warning {
 			severity = Warning
