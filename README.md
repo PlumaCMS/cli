@@ -30,7 +30,7 @@ pluma link my-site http://localhost/my-site/public/
 `pluma` has no engine of its own. `serve <site> [port]`, `link <site> <url>` and
 `build <site> <output>` are run by an engine you register, described by its `pluma-engine.json`.
 With several registered, pick one: `pluma --lang=php build my-site my-deploy`. `build` validates
-first. Registering an engine lets `pluma` run its commands, so add only engines you trust.
+first, and `build --static` writes plain files for a static host. Registering an engine lets `pluma` run its commands, so add only engines you trust.
 
 ## Create
 
