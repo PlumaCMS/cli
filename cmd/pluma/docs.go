@@ -22,6 +22,7 @@ func docsCommand(args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("docs sync", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	site := flags.String("site", ".", "site directory")
+	asJSON := flags.Bool("json", false, "print the result as JSON")
 	flags.StringVar(&o.Collection, "collection", "docs", "docs collection id in site.json")
 	flags.BoolVar(&o.Check, "check", false, "report without writing; exit 1 if out of date")
 	flags.Func("split", "start an article at each heading of this level, such as '##'", func(v string) error {
@@ -41,8 +42,37 @@ func docsCommand(args []string, out, errOut io.Writer) int {
 	}
 	report, err := docs.Sync(*site, from, o)
 	if err != nil {
-		fmt.Fprintln(errOut, "pluma:", err)
-		return 2
+		return fail(out, errOut, *asJSON, "docs sync", err, 2)
+	}
+	if *asJSON {
+		res := result{Command: "docs sync", OK: true, Site: *site, Notes: report.Notes, Counts: map[string]int{
+			"added": len(report.Added), "updated": len(report.Updated), "removed": len(report.Removed), "unchanged": report.Unchanged,
+		}}
+		for _, group := range []struct {
+			what  string
+			slugs []string
+		}{{"added", report.Added}, {"updated", report.Updated}, {"removed", report.Removed}} {
+			for _, slug := range group.slugs {
+				res.Changes = append(res.Changes, change{slug, group.what})
+			}
+		}
+		code := 0
+		if o.Check {
+			if report.Changed() {
+				code = 1
+			}
+		} else {
+			findings, err := validate.Site(*site, time.Now())
+			if err != nil {
+				return fail(out, errOut, true, "docs sync", err, 2)
+			}
+			if res.Findings = errorFindings(findings); len(res.Findings) > 0 {
+				code = 1
+			}
+		}
+		res.OK = code == 0
+		printJSON(out, res)
+		return code
 	}
 	for _, group := range []struct {
 		verb, would string

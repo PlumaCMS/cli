@@ -18,6 +18,7 @@ func themeCommand(args []string, out, errOut io.Writer) int {
 	flags := flag.NewFlagSet("theme update", flag.ContinueOnError)
 	flags.SetOutput(errOut)
 	site := flags.String("site", ".", "site directory")
+	asJSON := flags.Bool("json", false, "print the result as JSON")
 	o := theme.Options{Now: time.Now()}
 	flags.BoolVar(&o.Check, "check", false, "report what would change, and change nothing")
 	flags.BoolVar(&o.Force, "force", false, "also replace edited base files, keeping a copy in .pluma-backup")
@@ -26,8 +27,18 @@ func themeCommand(args []string, out, errOut io.Writer) int {
 	}
 	changes, err := theme.Update(*site, o)
 	if err != nil {
-		fmt.Fprintln(errOut, "pluma:", err)
-		return 2
+		return fail(out, errOut, *asJSON, "theme update", err, 2)
+	}
+	if *asJSON {
+		res := result{Command: "theme update", OK: true, Site: *site}
+		for _, c := range changes {
+			res.Changes = append(res.Changes, change{c.File, c.What})
+		}
+		if o.Check {
+			res.Notes = []string{"nothing was changed"}
+		}
+		printJSON(out, res)
+		return 0
 	}
 	for _, c := range changes {
 		fmt.Fprintf(out, "%s: %s\n", c.File, c.What)

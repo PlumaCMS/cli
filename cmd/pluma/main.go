@@ -31,6 +31,7 @@ const usage = `Usage:
   pluma theme update [--site .] [--check] [--force]
   pluma generate sitemap|robots [--site .] [--force]
   pluma validate [--json] [directory]
+  pluma info [--json] [directory]
   pluma migrate <old site> -o <new site> [--name] [--description] [--url] [--language] [--timezone] [--engine php]
   pluma migrate blog --from <blog directory> --to <site directory> [--collection blog] [--dry-run]
 
@@ -42,6 +43,9 @@ serve, link and build are run by a registered engine; --lang picks one if there 
 build --static writes plain files for a static host, and refuses a site that needs a server.
 --url sets the public address for that build alone, so a production build needs no edit to site.json.
 validate checks a site against the Pluma CMS specification.
+info lists a site's pages, articles and settings; it only reads.
+--json prints one result as JSON on standard output, for an app or an agent. It works with create, docs sync,
+theme update, generate, build and info; validate prints its findings as a list.
 migrate creates a new site from an old PHP site, which is not changed.
 migrate blog converts a Blogger blog into a site's collection. The source is not changed.
 Exit status: 0 passed, 1 validation failed, 2 could not run.
@@ -60,6 +64,9 @@ func run(args []string, out, errOut io.Writer) int {
 	if lang != "" {
 		fmt.Fprintln(errOut, "pluma: --lang applies only to serve, link and build")
 		return 2
+	}
+	if len(args) >= 1 && args[0] == "info" {
+		return infoCommand(args[1:], out, errOut)
 	}
 	if len(args) >= 1 && args[0] == "docs" {
 		return docsCommand(args[1:], out, errOut)

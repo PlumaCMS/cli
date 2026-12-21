@@ -55,6 +55,7 @@ func create(args []string, out, errOut io.Writer) int {
 	}
 	flags := flag.NewFlagSet("create "+args[0], flag.ContinueOnError)
 	flags.SetOutput(errOut)
+	asJSON := flags.Bool("json", false, "print the result as JSON")
 	var run func(arg string) ([]string, string, error)
 	// For commands that add an engine: the directory to install in, after writing.
 	var packages string
@@ -185,8 +186,22 @@ func create(args []string, out, errOut io.Writer) int {
 	}
 	files, dir, err := run(arg)
 	if err != nil {
-		fmt.Fprintln(errOut, "pluma:", err)
-		return 2
+		return fail(out, errOut, *asJSON, "create "+args[0], err, 2)
+	}
+	if *asJSON {
+		res := result{Command: "create " + args[0], OK: true, Site: dir, Files: files}
+		code := 0
+		if packages != "" && !*noInstall {
+			// Composer's own progress goes to standard error, so standard output stays one result.
+			if code = install(packages, errOut, errOut); code != 0 {
+				res.OK = false
+				res.Error = "the files were written, but composer install failed"
+			}
+		} else if args[0] == "site" && packages == "" {
+			res.Notes = []string{"no engine added: to deploy with Composer, run `pluma create engine php --site " + dir + "`"}
+		}
+		printJSON(out, res)
+		return code
 	}
 	fmt.Fprintf(out, "in %s:\n", dir)
 	for _, f := range files {

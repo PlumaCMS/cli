@@ -24,6 +24,7 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 	flags.SetOutput(errOut)
 	site := flags.String("site", ".", "site directory")
 	force := flags.Bool("force", false, "replace a file that pluma did not write")
+	asJSON := flags.Bool("json", false, "print the result as JSON")
 	if err := flags.Parse(args); err != nil {
 		return 2
 	}
@@ -31,7 +32,11 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 		fmt.Fprint(errOut, usage)
 		return 2
 	}
-	result, findings, err := run(*site, time.Now(), *force)
+	made, findings, err := run(*site, time.Now(), *force)
+	if errors.Is(err, generate.ErrInvalid) && *asJSON {
+		printJSON(out, result{Command: "generate " + kind, Site: *site, Error: err.Error(), Findings: errorFindings(findings)})
+		return 1
+	}
 	if errors.Is(err, generate.ErrInvalid) {
 		for _, f := range findings {
 			if f.Severity == validate.Error {
@@ -42,17 +47,27 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 		return 1
 	}
 	if err != nil {
-		fmt.Fprintln(errOut, "pluma:", err)
-		return 2
+		return fail(out, errOut, *asJSON, "generate "+kind, err, 2)
 	}
-	fmt.Fprintf(out, "wrote %s for %s\n", result.File, result.Base)
+	if *asJSON {
+		res := result{Command: "generate " + kind, OK: true, Site: *site, Files: []string{made.File}}
+		if kind == "sitemap" {
+			res.Counts = map[string]int{"urls": made.Count}
+		}
+		if u, err := url.Parse(made.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
+			res.Warnings = append(res.Warnings, "site.url is a local address; set the public URL before deploying this file")
+		}
+		printJSON(out, res)
+		return 0
+	}
+	fmt.Fprintf(out, "wrote %s for %s\n", made.File, made.Base)
 	if kind == "sitemap" {
-		fmt.Fprintf(out, "%d URLs listed\n", result.Count)
+		fmt.Fprintf(out, "%d URLs listed\n", made.Count)
 	}
-	if u, err := url.Parse(result.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
+	if u, err := url.Parse(made.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
 		fmt.Fprintln(out, "warning: site.url is a local address; set the public URL before deploying this file")
 	}
-	if u, err := url.Parse(result.Base); err == nil && kind == "robots" && u.Path != "/" {
+	if u, err := url.Parse(made.Base); err == nil && kind == "robots" && u.Path != "/" {
 		fmt.Fprintln(out, "warning: crawlers read robots.txt only at the root of a host, not in a subdirectory")
 	}
 	return 0
