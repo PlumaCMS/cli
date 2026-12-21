@@ -14,7 +14,7 @@ var now = time.Date(2026, 12, 5, 0, 0, 0, 0, time.UTC)
 
 const (
 	site  = `{"specVersion":"0.1","name":"S","description":"D","url":"https://example.com/","language":"en","author":{"name":"A"},"navigation":[{"href":"/"}],"collections":{"blog":{"path":"/blog/","title":"Blog","index":"content/blog/index.json"}},"pages":{"/":{"title":"Home","source":"content/home.html"}}}`
-	index = `{"post":{"title":"Post","source":"post.html","published":"2026-01-01"}}`
+	index = `{"post":{"title":"Post","source":"2026/01/post.html","published":"2026-01-01"}}`
 )
 
 func write(t *testing.T, dir, name, body string) {
@@ -34,7 +34,7 @@ func fixture(t *testing.T) string {
 	write(t, dir, "content/home.html", "<p>Hi</p>")
 	write(t, dir, "content/blog/index.json", index)
 	write(t, dir, "public/assets/a.png", "x")
-	write(t, dir, "content/blog/post.html", `<h2>T</h2><img src="/assets/a.png" alt=""><a href="mailto:a@example.com">m</a>`)
+	write(t, dir, "content/blog/2026/01/post.html", `<h2>T</h2><img src="/assets/a.png" alt=""><a href="mailto:a@example.com">m</a>`)
 	return dir
 }
 
@@ -50,6 +50,29 @@ func check(t *testing.T, dir string) []Finding {
 func TestValidSite(t *testing.T) {
 	if f := check(t, fixture(t)); len(f) != 0 {
 		t.Fatalf("unexpected findings: %+v", f)
+	}
+}
+
+// ORG-1: a dated article's body is in a folder for its year and month.
+func TestArticleFolders(t *testing.T) {
+	for _, c := range []struct {
+		source, published string
+		warns             bool
+	}{
+		{"post.html", "2026-03-05", true},
+		{"2026/03/post.html", "2026-03-05", false},
+		{"2026/04/post.html", "2026-03-05", true},
+	} {
+		dir := fixture(t)
+		write(t, dir, "content/blog/index.json", `{"post":{"title":"P","source":"`+c.source+`","published":"`+c.published+`"}}`)
+		write(t, dir, "content/blog/"+c.source, "<p>x</p>")
+		warned := false
+		for _, f := range check(t, dir) {
+			warned = warned || f.Rule == "ORG-1"
+		}
+		if warned != c.warns {
+			t.Errorf("%s published %s: warned %v, want %v", c.source, c.published, warned, c.warns)
+		}
 	}
 }
 
@@ -83,7 +106,7 @@ func TestViolations(t *testing.T) {
 		{"dead link", "site.json", sub(site, `{"href":"/"}`, `{"href":"/nope/"}`), "SOT-5", "not defined"},
 		{"link to future post", "site.json", sub(site, `{"href":"/"}`, `{"href":"/blog/later"}`), "SOT-5", "not"},
 		{"missing body", "content/blog/index.json", sub(index, "post.html", "gone.html"), "content", "gone.html"},
-		{"escaping source", "content/blog/index.json", sub(index, "post.html", "../../x.html"), "FS-1", "inside"},
+		{"escaping source", "content/blog/index.json", sub(index, "2026/01/post.html", "../../x.html"), "FS-1", "inside"},
 		{"unlisted file", "content/stray.html", "<p></p>", "content", "nothing uses this file"},
 		{"script", "content/home.html", "<script>x()</script>", "content", "<script>"},
 		{"handler", "content/home.html", `<p onclick="x()">a</p>`, "content", "onclick"},

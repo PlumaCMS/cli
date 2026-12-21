@@ -310,6 +310,7 @@ func (c *checker) checkEntries() {
 			repeat("canonical", "the derived URL")
 		}
 		c.checkSource(e)
+		c.checkOrganized(e)
 		c.checkHeader(e)
 	}
 }
