@@ -53,7 +53,7 @@ func docsCommand(args []string, out, errOut io.Writer) int {
 			slugs []string
 		}{{"added", report.Added}, {"updated", report.Updated}, {"removed", report.Removed}} {
 			for _, slug := range group.slugs {
-				res.Changes = append(res.Changes, change{slug, group.what})
+				res.Changes = append(res.Changes, change{File: slug, What: group.what})
 			}
 		}
 		code := 0

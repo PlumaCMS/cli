@@ -27,6 +27,7 @@ type result struct {
 type change struct {
 	File string `json:"file"`
 	What string `json:"what"`
+	Why  string `json:"why,omitempty"`
 }
 
 // printJSON writes a result to out. The exit code is the caller's.

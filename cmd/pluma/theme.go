@@ -32,7 +32,7 @@ func themeCommand(args []string, out, errOut io.Writer) int {
 	if *asJSON {
 		res := result{Command: "theme update", OK: true, Site: *site}
 		for _, c := range changes {
-			res.Changes = append(res.Changes, change{c.File, c.What})
+			res.Changes = append(res.Changes, change{File: c.File, What: c.What})
 		}
 		if o.Check {
 			res.Notes = []string{"nothing was changed"}
