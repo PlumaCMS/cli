@@ -7,10 +7,15 @@ Command line tool for Pluma CMS. It works from the specification and depends on 
 
 ## Build
 
-Needs Go and a checkout of the PlumaSpec specification project beside this one.
+Needs Go and a checkout of the PlumaSpec specification project beside this one, with its full git
+history (not a shallow clone). `make` copies the schemas, the starter theme and the theme's history out of
+it into the binary, so `go install ...@latest` cannot build this project on its own.
 
 ```bash
-make build                 # copies schemas and starter files, builds ./lw
+git clone https://github.com/PlumaCMS/spec.git PlumaSpec
+git clone https://github.com/PlumaCMS/cli.git PlumaCLI
+cd PlumaCLI
+make build                 # copies schemas and starter files, builds ./pluma
 make test
 make check                 # validates the spec's example site
 make build SPEC=/path/to/PlumaSpec
