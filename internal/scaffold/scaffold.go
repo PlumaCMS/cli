@@ -633,7 +633,7 @@ func engineFiles(o SiteOptions) ([]newFile, error) {
   "license": "proprietary",
   "require": {
     "php": "^8.3",
-    "plumacms/engine-php": "^0.2"
+    "plumacms/engine-php": "^0.3"
   },
   "config": {
     "optimize-autoloader": true,
