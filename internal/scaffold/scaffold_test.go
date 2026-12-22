@@ -194,7 +194,7 @@ func TestDocsEntries(t *testing.T) {
 func TestEngineSite(t *testing.T) {
 	dir := newSite(t, SiteOptions{Name: "My Site!", Description: "D", Engine: "php"})
 	manifest := read(t, dir, "composer.json")
-	for _, want := range []string{`"pluma-site/my-site"`, `"plumacms/engine-php": "*"`, "git@github.com:PlumaCMS/PHP.git"} {
+	for _, want := range []string{`"pluma-site/my-site"`, `"plumacms/engine-php": "^0.2"`} {
 		if !strings.Contains(manifest, want) {
 			t.Errorf("composer.json lacks %q:\n%s", want, manifest)
 		}

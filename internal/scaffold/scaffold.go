@@ -533,9 +533,6 @@ func create(root *os.Root, f newFile) error {
 //go:embed all:engines
 var engines embed.FS
 
-// engineRepo is where the PHP engine is fetched from until it is on Packagist.
-const engineRepo = "git@github.com:PlumaCMS/PHP.git"
-
 var nonSlug = regexp.MustCompile(`[^a-z0-9]+`)
 
 // generated marks files pluma link wrote, which may be replaced.
@@ -636,17 +633,14 @@ func engineFiles(o SiteOptions) ([]newFile, error) {
   "license": "proprietary",
   "require": {
     "php": "^8.3",
-    "plumacms/engine-php": "*"
+    "plumacms/engine-php": "^0.2"
   },
-  "repositories": [
-    { "type": "vcs", "url": %q }
-  ],
   "config": {
     "optimize-autoloader": true,
     "sort-packages": true
   }
 }
-`, slug, o.Name, engineRepo)
+`, slug, o.Name)
 	index := "<?php\n\ndeclare(strict_types=1);\n\nrequire_once dirname(__DIR__) . '/vendor/autoload.php';\n\nPlumaCMS\\Engine\\Entry::run(dirname(__DIR__));\n"
 	rules, err := engines.ReadFile("engines/php/htaccess")
 	if err != nil {
