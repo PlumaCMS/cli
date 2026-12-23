@@ -15,7 +15,7 @@ var (
 // checkDiscovery warns about a sitemap.xml or robots.txt that pluma wrote for another address (DIS-4).
 // A file in public/ wins over the engine's own (DIS-2), so a stale one keeps serving old links.
 func (c *checker) checkDiscovery() {
-	url := str(c.site, "url")
+	url := c.address
 	if url == "" {
 		return
 	}
@@ -31,7 +31,7 @@ func (c *checker) checkDiscovery() {
 			continue
 		}
 		if m := f.first.FindSubmatch(raw); m != nil && !strings.HasPrefix(string(m[1]), url) {
-			c.add(Warning, f.file, 0, "DIS-4", "it was generated for %s, not site.url; delete it (the engine makes a current one) or run pluma generate again with --force", string(m[1]))
+			c.add(Warning, f.file, 0, "DIS-4", "it was generated for %s, not PLUMA_SITE_URL; delete it (the engine makes a current one) or run pluma generate again with --force", string(m[1]))
 		}
 	}
 }

@@ -113,7 +113,6 @@ func TestInfo(t *testing.T) {
 	}
 	var s struct {
 		URL         string
-		LocalURL    string
 		Collections []struct {
 			ID       string
 			Counts   struct{ Published, Scheduled, Draft int }
@@ -124,7 +123,7 @@ func TestInfo(t *testing.T) {
 	if err := json.Unmarshal([]byte(out), &s); err != nil {
 		t.Fatal(err)
 	}
-	if s.URL != "https://example.com/" || s.LocalURL != "http://localhost:8000/" {
+	if s.URL != "http://localhost:8000/" {
 		t.Fatalf("%+v", s)
 	}
 	blog := s.Collections[0]

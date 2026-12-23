@@ -20,6 +20,7 @@ import (
 	"golang.org/x/text/language"
 	"golang.org/x/text/message"
 
+	"github.com/PlumaCMS/cli/internal/env"
 	"github.com/PlumaCMS/cli/internal/spec"
 )
 
@@ -59,7 +60,8 @@ type checker struct {
 	hidden   map[string]bool
 	sources  map[string]string // body file -> entry that lists it
 	today    string
-	termURLs []URL // term pages that have public articles
+	termURLs []URL  // term pages that have public articles
+	address  string // PLUMA_SITE_URL from .env, without its trailing slash; empty if not set
 }
 
 // Site validates the site rooted at dir. The error is for failures to run at all.
@@ -88,6 +90,8 @@ func inspect(dir string, now time.Time) (*checker, error) {
 
 	c.site = c.load("site.json", schemas.Site)
 	if c.site != nil {
+		c.address = strings.TrimRight(env.SiteURL(root), "/")
+		c.checkAddress()
 		loc, err := Location(str(c.site, "timezone"))
 		if err != nil {
 			c.fail("site.json", "schema", "/timezone: %v", err)
@@ -164,6 +168,12 @@ func (c *checker) load(rel string, schema *jsonschema.Schema) object {
 	if err != nil {
 		c.fail(rel, "schema", "invalid JSON: %v", err)
 		return nil
+	}
+	if m, ok := doc.(map[string]any); ok && rel == "site.json" {
+		if _, has := m["url"]; has {
+			delete(m, "url") // reported once, below, rather than also as an unknown field
+			c.fail(rel, "ENV-12", "url does not belong here: remove it and set PLUMA_SITE_URL in .env")
+		}
 	}
 	if err := schema.Validate(doc); err != nil {
 		var ve *jsonschema.ValidationError
@@ -306,7 +316,7 @@ func (c *checker) checkEntries() {
 		if t := str(obj(e.data, "banner"), "title"); t != "" && t == str(e.data, "title") {
 			repeat("banner/title", "the title")
 		}
-		if v := str(e.data, "canonical"); v != "" && v == strings.TrimRight(str(c.site, "url"), "/")+e.url {
+		if v := str(e.data, "canonical"); v != "" && v == c.address+e.url {
 			repeat("canonical", "the derived URL")
 		}
 		c.checkSource(e)

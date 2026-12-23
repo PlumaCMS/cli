@@ -1,9 +1,9 @@
 package validate
 
 import (
+	"errors"
 	"fmt"
 	"sort"
-	"strings"
 	"time"
 	_ "time/tzdata" // time zones work on machines without a zone database
 )
@@ -35,6 +35,9 @@ type Listing struct {
 	URLs    []URL // indexable public URLs, sorted by path
 }
 
+// ErrNoAddress is returned when a listing needs the site address and PLUMA_SITE_URL is not set in .env.
+var ErrNoAddress = errors.New("the site has no address: set PLUMA_SITE_URL in .env, for example PLUMA_SITE_URL=https://example.com/")
+
 // Public validates the site and lists the URLs that belong in a sitemap. The
 // listing is nil when the site has errors.
 func Public(dir string, now time.Time) (*Listing, []Finding, error) {
@@ -47,7 +50,10 @@ func Public(dir string, now time.Time) (*Listing, []Finding, error) {
 			return nil, c.findings, nil
 		}
 	}
-	site := strings.TrimRight(str(c.site, "url"), "/")
+	if c.address == "" {
+		return nil, c.findings, ErrNoAddress
+	}
+	site := c.address
 	l := &Listing{SiteURL: site + "/"}
 	latest := map[string]string{} // collection index file -> latest article date
 	for _, e := range c.entries {

@@ -24,6 +24,17 @@ func secretFile(name string) bool {
 }
 
 // checkEnv applies the format rules of ENV-SPEC.md.
+// checkAddress applies ENV-12: the site's address is PLUMA_SITE_URL in .env, never site.json,
+// so that site.json can be committed and the same files serve every environment.
+func (c *checker) checkAddress() {
+	switch {
+	case c.address == "":
+		c.add(Warning, ".env", 0, "ENV-12", "PLUMA_SITE_URL is not set, so the engine cannot serve the site and checks that need the address were skipped")
+	case !regexp.MustCompile(`^https?://[^?#\s]+$`).MatchString(c.address):
+		c.add(Error, ".env", 0, "ENV-12", "PLUMA_SITE_URL must start with http:// or https:// and have no query or fragment")
+	}
+}
+
 func (c *checker) checkEnv() {
 	for _, name := range []string{".env", ".env.example"} {
 		data, err := c.read(name)

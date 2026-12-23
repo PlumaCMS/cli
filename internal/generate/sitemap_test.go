@@ -5,6 +5,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 	"time"
@@ -12,6 +13,15 @@ import (
 
 func put(t *testing.T, dir, name, body string) {
 	t.Helper()
+	// The address lives in .env, never in site.json.
+	if name == "site.json" {
+		if m := regexp.MustCompile(`,"url":"(https?://[^"]*)"`).FindStringSubmatch(body); m != nil {
+			body = strings.Replace(body, m[0], "", 1)
+			if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PLUMA_SITE_URL="+m[1]+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	p := filepath.Join(dir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)

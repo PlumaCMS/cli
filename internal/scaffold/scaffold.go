@@ -87,7 +87,7 @@ type newFile struct {
 // ignored keeps secrets (SEC-4) and leftovers out of version control.
 const ignored = "# Secrets stay out of the repository.\n.env\n.env.*\n!.env.example\n\n# Installed dependencies are not committed; the lock file is.\n/vendor/\n/node_modules/\n\n*.tmp\n.DS_Store\n"
 
-const example = "# Copy to .env and fill in. Never commit .env.\n# PLUMA_SITE_URL=http://localhost:8000/\n\n# Mail, for forms. smtp or server.\n# PLUMA_MAIL_PROVIDER=smtp\n# PLUMA_MAIL_FROM=\"Site Name <website@example.com>\"\n# PLUMA_MAIL_HOST=smtp.example.com\n# PLUMA_MAIL_PORT=587\n# PLUMA_MAIL_SECURE=tls\n# PLUMA_MAIL_USER=\n# PLUMA_MAIL_PASSWORD=\n"
+const example = "# Copy to .env and fill in. Never commit .env.\n# The address of the site, with a trailing slash. Required. Every machine has its own:\n# http://localhost:8000/ while writing, the public address on the server.\nPLUMA_SITE_URL=http://localhost:8000/\n\n# Mail, for forms. smtp or server.\n# PLUMA_MAIL_PROVIDER=smtp\n# PLUMA_MAIL_FROM=\"Site Name <website@example.com>\"\n# PLUMA_MAIL_HOST=smtp.example.com\n# PLUMA_MAIL_PORT=587\n# PLUMA_MAIL_SECURE=tls\n# PLUMA_MAIL_USER=\n# PLUMA_MAIL_PASSWORD=\n"
 
 // Site creates a site in dir, which must be missing or empty. It returns the
 // files written.
@@ -133,7 +133,6 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"specVersion", spec.Version},
 		{"name", o.Name},
 		{"description", o.Description},
-		{"url", o.URL},
 		{"language", o.Language},
 		{"timezone", o.Timezone},
 		{"author", person{o.Author}},
@@ -166,6 +165,7 @@ func Site(dir string, o SiteOptions) ([]string, error) {
 		{"content/blog/index.json", []byte("{}\n")},
 		{".gitignore", []byte(ignored)},
 		{".env.example", []byte(example)},
+		{".env", []byte("PLUMA_SITE_URL=" + o.URL + "\n")},
 	}
 	if o.Engine != "" {
 		extra, err := engineFiles(o)
@@ -515,7 +515,11 @@ func create(root *os.Root, f newFile) error {
 	if err := root.MkdirAll(path.Dir(f.rel), 0o755); err != nil {
 		return err
 	}
-	h, err := root.OpenFile(f.rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, 0o644)
+	mode := os.FileMode(0o644)
+	if f.rel == ".env" {
+		mode = 0o600
+	}
+	h, err := root.OpenFile(f.rel, os.O_WRONLY|os.O_CREATE|os.O_EXCL, mode)
 	if errors.Is(err, fs.ErrExist) {
 		return fmt.Errorf("%s already exists", f.rel)
 	}

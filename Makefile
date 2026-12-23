@@ -23,4 +23,4 @@ install: schemas
 	go install ./cmd/pluma
 
 check: build
-	./pluma validate $(SPEC)/examples/basic
+	PLUMA_SITE_URL=https://example.com/ ./pluma validate $(SPEC)/examples/basic

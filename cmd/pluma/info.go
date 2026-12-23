@@ -27,11 +27,12 @@ func infoCommand(args []string, out, errOut io.Writer) int {
 		return 0
 	}
 	fmt.Fprintf(out, "%s: %s\n", site.Name, site.Description)
-	fmt.Fprintf(out, "url %s", site.URL)
-	if site.LocalURL != "" {
-		fmt.Fprintf(out, " (on this machine %s)", site.LocalURL)
+	if site.URL != "" {
+		fmt.Fprintf(out, "url %s\n", site.URL)
+	} else {
+		fmt.Fprintln(out, "url not set (PLUMA_SITE_URL in .env)")
 	}
-	fmt.Fprintf(out, "\n%s, %s, today %s\n", site.Language, site.Timezone, site.Today)
+	fmt.Fprintf(out, "%s, %s, today %s\n", site.Language, site.Timezone, site.Today)
 	fmt.Fprintf(out, "\npages (%d)\n", len(site.Pages))
 	for _, p := range site.Pages {
 		fmt.Fprintf(out, "  %-10s %s  %s\n", p.Status, p.URL, p.Title)

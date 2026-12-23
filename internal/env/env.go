@@ -3,6 +3,8 @@ package env
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"unicode/utf8"
@@ -82,4 +84,22 @@ func parseValue(raw string) (value, reason string) {
 		}
 	}
 	return "", "missing closing quote"
+}
+
+// SiteURL returns PLUMA_SITE_URL: from the environment, which wins as ENV-8 says, else from the
+// .env in dir, else "". It reads only this one value: the rest of the file is secrets, and not
+// this tool's to see.
+func SiteURL(dir string) string {
+	if v := os.Getenv("PLUMA_SITE_URL"); v != "" {
+		return v
+	}
+	data, err := os.ReadFile(filepath.Join(dir, ".env"))
+	if err != nil {
+		return ""
+	}
+	values, err := Parse(data)
+	if err != nil {
+		return ""
+	}
+	return values["PLUMA_SITE_URL"]
 }

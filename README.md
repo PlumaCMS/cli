@@ -70,7 +70,7 @@ Secrets go in `.env`, which new sites ignore in Git; `.env.example` lists what a
 pluma generate sitemap [--site my-site]
 ```
 
-Writes `public/sitemap.xml` from a site that passes validation, using `site.url`. Drafts,
+Writes `public/sitemap.xml` from a site that passes validation, using `PLUMA_SITE_URL` from `.env`. Drafts,
 future-dated posts, `index: false` and pages with a canonical elsewhere are left out. Run it again
 after content changes, including on the day a scheduled post goes public. A sitemap that `pluma`
 did not write is kept unless you pass `--force`.

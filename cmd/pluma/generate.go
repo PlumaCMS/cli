@@ -55,7 +55,7 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 			res.Counts = map[string]int{"urls": made.Count}
 		}
 		if u, err := url.Parse(made.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
-			res.Warnings = append(res.Warnings, "site.url is a local address; set the public URL before deploying this file")
+			res.Warnings = append(res.Warnings, "PLUMA_SITE_URL is a local address; set the public URL before deploying this file")
 		}
 		printJSON(out, res)
 		return 0
@@ -65,7 +65,7 @@ func generateFile(kind string, args []string, out, errOut io.Writer) int {
 		fmt.Fprintf(out, "%d URLs listed\n", made.Count)
 	}
 	if u, err := url.Parse(made.Base); err == nil && (u.Hostname() == "localhost" || u.Hostname() == "127.0.0.1") {
-		fmt.Fprintln(out, "warning: site.url is a local address; set the public URL before deploying this file")
+		fmt.Fprintln(out, "warning: PLUMA_SITE_URL is a local address; set the public URL before deploying this file")
 	}
 	if u, err := url.Parse(made.Base); err == nil && kind == "robots" && u.Path != "/" {
 		fmt.Fprintln(out, "warning: crawlers read robots.txt only at the root of a host, not in a subdirectory")

@@ -4,6 +4,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -19,6 +20,15 @@ const (
 
 func write(t *testing.T, dir, name, body string) {
 	t.Helper()
+	// The address lives in .env, never in site.json.
+	if name == "site.json" {
+		if m := regexp.MustCompile(`,"url":"(https?://[^"]*)"`).FindStringSubmatch(body); m != nil {
+			body = strings.Replace(body, m[0], "", 1)
+			if err := os.WriteFile(filepath.Join(dir, ".env"), []byte("PLUMA_SITE_URL="+m[1]+"\n"), 0o600); err != nil {
+				t.Fatal(err)
+			}
+		}
+	}
 	p := filepath.Join(dir, name)
 	if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
 		t.Fatal(err)
@@ -81,6 +91,8 @@ func TestSpecExample(t *testing.T) {
 	if root == "" {
 		t.Skip("PLUMA_SPEC not set")
 	}
+	// The example has no .env of its own: its address comes from the environment.
+	t.Setenv("PLUMA_SITE_URL", "https://example.com/")
 	if f := check(t, filepath.Join(root, "examples/basic")); len(f) != 0 {
 		t.Fatalf("unexpected findings: %+v", f)
 	}
@@ -231,7 +243,7 @@ func TestSecretsInGit(t *testing.T) {
 		t.Skip("git is not installed")
 	}
 	dir := fixture(t)
-	write(t, dir, ".env", "A=1")
+	write(t, dir, ".env", "A=1\nPLUMA_SITE_URL=https://example.com/")
 	write(t, dir, ".env.example", "A=")
 	git := func(args ...string) {
 		if out, err := exec.Command("git", append([]string{"-C", dir}, args...)...).CombinedOutput(); err != nil {
@@ -503,5 +515,21 @@ func TestHTTPSiteMayLoadHTTP(t *testing.T) {
 		if f.Rule == "OUT-4" {
 			t.Fatalf("an http site was held to https: %+v", f)
 		}
+	}
+}
+
+func TestSiteAddress(t *testing.T) {
+	dir := fixture(t)
+	write(t, dir, "site.json", strings.Replace(site, `"name":"S"`, `"name":"S","url":"https://example.com/"`, 1))
+	if err := os.Remove(filepath.Join(dir, ".env")); err != nil {
+		t.Fatal(err)
+	}
+	var got []string
+	for _, f := range check(t, dir) {
+		got = append(got, f.Severity+" "+f.Rule+" "+f.File)
+	}
+	// One error for the url, one warning for the missing address: not also a schema error.
+	if !slices.Equal(got, []string{"warning ENV-12 .env", "error ENV-12 site.json"}) && !slices.Equal(got, []string{"error ENV-12 site.json", "warning ENV-12 .env"}) {
+		t.Fatalf("%v", got)
 	}
 }

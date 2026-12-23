@@ -53,8 +53,7 @@ type Taxonomy struct {
 type Site struct {
 	Name        string          `json:"name"`
 	Description string          `json:"description"`
-	URL         string          `json:"url"`                // the public address, from site.json
-	LocalURL    string          `json:"localUrl,omitempty"` // this machine's own, from PLUMA_SITE_URL in .env
+	URL         string          `json:"url,omitempty"` // the address, PLUMA_SITE_URL: the environment's, else .env's
 	Language    string          `json:"language"`
 	Timezone    string          `json:"timezone"`
 	SpecVersion string          `json:"specVersion"`
@@ -79,7 +78,7 @@ func Read(dir string, now time.Time) (*Site, error) {
 		return nil, fmt.Errorf("site.json is not valid JSON: %w", err)
 	}
 	s := &Site{
-		Name: str(data, "name"), Description: str(data, "description"), URL: str(data, "url"),
+		Name: str(data, "name"), Description: str(data, "description"), URL: env.SiteURL(dir),
 		Language: str(data, "language"), Timezone: str(data, "timezone"), SpecVersion: str(data, "specVersion"),
 		Pages: []Entry{}, Collections: []Collection{}, Taxonomies: []Taxonomy{}, Components: []string{},
 	}
@@ -90,12 +89,6 @@ func Read(dir string, now time.Time) (*Site, error) {
 	s.Today = now.In(zone).Format("2006-01-02")
 	if nav, ok := data["navigation"]; ok {
 		s.Navigation, _ = json.Marshal(nav)
-	}
-	// Only this one value is read from .env: the rest is secrets, and is not this tool's to see.
-	if raw, err := os.ReadFile(filepath.Join(dir, ".env")); err == nil {
-		if values, err := env.Parse(raw); err == nil {
-			s.LocalURL = values["PLUMA_SITE_URL"]
-		}
 	}
 	s.Components = append(s.Components, sortedKeys(obj(data, "components"))...)
 
